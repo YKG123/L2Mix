@@ -84,10 +84,18 @@ code { background: #ffffff14; padding: 0 4px; border-radius: 3px; }
 #tools button.on { background: #6a5b16; border-color: var(--sel); }
 #minimap { margin-left: auto; background: #000; image-rendering: pixelated; cursor: pointer; border: 1px solid #ffffff22; height: 66px; }
 
-#help { position: fixed; right: 16px; top: 16px; background: var(--panel); border: 1px solid #ffffff22; border-radius: 10px; padding: 12px 18px; z-index: 10; max-width: 420px; }
+#help { position: fixed; right: 16px; top: 16px; background: var(--panel); border: 1px solid #ffffff22; border-radius: 10px; padding: 12px 18px; z-index: 10; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 #help h2 { margin: 0 0 8px; font-size: 16px; }
 #help td { padding: 2px 10px 2px 0; vertical-align: top; }
 #help td:first-child { color: var(--warn); white-space: nowrap; }
 
 .linklike { color: #9fc6ff; text-decoration: underline; cursor: pointer; }
 #panel .hint { flex: 1; min-width: 200px; }
+#help p { margin: 8px 0; font-size: 13px; }
+.help-head { display: flex; justify-content: space-between; align-items: center; }
+#help .key { display: inline-flex; align-items: center; gap: 2px; background: #ffffff14; border: 1px solid #ffffff2a; border-radius: 4px; padding: 0 2px 0 6px; margin: 0 4px 3px 0; font-size: 12px; white-space: nowrap; }
+#help .key button, #help .key-add { background: none; border: none; color: var(--dim); cursor: pointer; padding: 0 4px; font: inherit; }
+#help .key button:hover, #help .key-add:hover { color: var(--ink); }
+#help .key-add { border: 1px dashed #ffffff33; border-radius: 4px; font-size: 12px; margin-bottom: 3px; }
+#help .key-add.capturing { color: var(--warn); border-color: var(--warn); }
+#help td:first-child { white-space: normal; min-width: 150px; }

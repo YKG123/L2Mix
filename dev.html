@@ -22,7 +22,7 @@
       <p class="hint">If folder picking doesn’t work in your browser:
         <label class="linklike">select all the files instead…<input id="pick-files" type="file" multiple hidden></label>
         (open the Lemmings 2 folder, press Ctrl+A, then also add the files inside STYLES, LEVELS and FRONTEND/GFXIFFS/PREFS.IFF).</p>
-      <p class="hint">Or drag the folder onto this page. Files are kept in your browser’s storage so you only need to do this once — nothing is uploaded anywhere.</p>
+      <p class="hint">Uploaded files are kept in the browser's localStorage. You only need to do this once.</p>
       <p id="load-status" class="status"></p>
     </div>
   </section>
@@ -33,15 +33,18 @@
       <h1>L2Mix</h1>
       <div class="menu-tools">
         <label class="opt">Lemmings per level <input id="opt-lems" type="number" min="1" max="60" value="60"></label>
+        <button id="btn-open-level" class="btn" title="Play a single level file, e.g. one you’re making in an editor. R re-reads it from disk.">Open level file…</button>
+        <input id="open-level" type="file" accept=".dat,.DAT" hidden>
         <label class="btn">Load replay… <input id="menu-load-replay" type="file" accept=".l2rp,.json" hidden></label>
+        <button id="btn-controls" class="btn subtle">Controls</button>
         <button id="btn-forget" class="btn subtle" title="Forget the cached game files">Change data folder</button>
       </div>
     </header>
     <nav id="pack-tabs" class="tabs"></nav>
     <input id="pack-pick" type="file" accept=".zip,.dat" multiple hidden>
+    <p id="replay-pick" class="status hidden"></p>
     <p id="sound-note" class="hint hidden">No sound: your saved game files don’t include the MUSIC folder. Use “Change data folder” and pick the Lemmings 2 folder again to add it.</p>
     <div id="tribes"></div>
-    <p class="hint footer">Levels run on the original Lemmings 2 game code. See README for controls.</p>
   </section>
 
 
@@ -54,27 +57,20 @@
   </section>
 </div>
 <div id="help" class="hidden">
-  <h2>Controls</h2>
-  <table>
-    <tr><td>Mouse</td><td>Exactly as in Lemmings 2: pick a skill on the panel, click a lemming; push against the screen edge to scroll</td></tr>
-    <tr><td>Arrow keys</td><td>Scroll (also while paused)</td></tr>
-    <tr><td>1–8</td><td>Select skill 1–8 on the game’s panel</td></tr>
-    <tr><td>Space / P</td><td>Pause (L2Mix’s own pause)</td></tr>
-    <tr><td>Click while paused</td><td>Works as usual (assign skills, pick skills) without the level moving</td></tr>
-    <tr><td>, / .</td><td>Step one frame back / forward</td></tr>
-    <tr><td>- / =</td><td>Skip one second back / forward</td></tr>
-    <tr><td>Backspace (hold)</td><td>Rewind</td></tr>
-    <tr><td>F</td><td>Fast forward ×4</td></tr>
-    <tr><td>R</td><td>Restart (keeps the replay)</td></tr>
-    <tr><td>M</td><td>Sound on/off</td></tr>
-    <tr><td>Z / X (hold)</td><td>Direction select: only pick left-facing (Z) or right-facing (X) lemmings, like NeoLemmix</td></tr>
-    <tr><td>S</td><td>Skill shadows on/off: with a skill selected, point at a lemming to see what it would do (white dotted: terrain it adds, pink outline: terrain it removes, blue dots: where it goes)</td></tr>
-    <tr><td>C</td><td>Clear physics view: grey checkerboard = terrain, blue = steel, purple = object trigger areas (traps, frogs, carpets, springs…), green = exit, deep blue = water/deadly, pink = other level triggers, orange = tribe hazard. A lemming sets a trigger off when its feet are inside it; one-pixel triggers get a ring (the white dot is the pixel).</td></tr>
-    <tr><td>Ctrl+S / Ctrl+O</td><td>Save / load replay</td></tr>
-    <tr><td>H or ?</td><td>This help</td></tr>
-    <tr><td>Esc</td><td>Level select</td></tr>
-  </table>
-  <p>Rewinding and then clicking discards the rest of the replay from that point, like NeoLemmix.
+  <div class="help-head"><h2>Controls</h2><button id="help-close" class="btn subtle" title="Close">×</button></div>
+  <p>Mouse: exactly as in Lemmings 2. Pick a skill on the panel, click a lemming, push against the screen
+     edge to scroll. Clicking while paused works as usual (assign skills, pick skills) without the level moving.</p>
+  <table><tbody id="help-keys"></tbody></table>
+  <p class="hint">+ adds a key (or the middle / back / forward mouse button), × removes one. A key can do one thing;
+     giving it to another action moves it. <button id="help-reset" class="btn subtle">Reset to defaults</button></p>
+  <p class="hint"><b>Skill shadows:</b> with a skill selected, point at a lemming to see what it would do (white dotted:
+     terrain it adds, pink outline: terrain it removes, blue dots: where it goes).
+     <b>Clear physics:</b> grey checkerboard = terrain, blue = steel, purple = object trigger areas (traps, frogs,
+     carpets, springs…), green = exit, deep blue = water/deadly, pink = other level triggers, orange = tribe hazard.
+     A lemming sets a trigger off when its feet are inside it; one-pixel triggers get a ring (the white dot is the pixel).
+     Entrance hatches are shown, with an arrow where lemmings drop out. Teleporters get a numbered badge: a lemming
+     going into one comes out of the other with the same number (both ways); “?” has no partner.</p>
+  <p class="hint">Rewinding and then clicking discards the rest of the replay from that point, like NeoLemmix.
      Watching a replay, your first click takes over.</p>
 </div>
 <script type="module" src="src/ui/app.js"></script>

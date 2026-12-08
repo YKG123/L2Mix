@@ -5,7 +5,7 @@
 export const PANEL_W = 320, PANEL_H = 30;
 
 // 5x7 pixel font, one number per row (bit 4 = leftmost pixel)
-const FONT = {
+export const FONT = {
   '0': [14, 17, 19, 21, 25, 17, 14], '1': [4, 12, 4, 4, 4, 4, 14], '2': [14, 17, 1, 2, 4, 8, 31], '3': [31, 2, 4, 2, 1, 17, 14],
   '4': [2, 6, 10, 18, 31, 2, 2], '5': [31, 16, 30, 1, 1, 17, 14], '6': [6, 8, 16, 30, 17, 17, 14], '7': [31, 1, 2, 4, 8, 8, 8],
   '8': [14, 17, 17, 14, 17, 17, 14], '9': [14, 17, 17, 15, 1, 2, 12],
@@ -39,20 +39,20 @@ const ICONS = {
 };
 
 export const BUTTONS = [
-  { act: 'back10', tip: 'Back 1 second  [-]  (hold to rewind, like Backspace)' },
-  { act: 'back1', tip: 'Back 1 frame  [,]' },
-  { act: 'pause', tip: 'Pause  [Space]  (clicks and skill keys still work while paused)' },
-  { act: 'fwd1', tip: 'Forward 1 frame  [.]' },
-  { act: 'fwd10', tip: 'Forward 1 second  [=]' },
-  { act: 'ff', tip: 'Fast forward x4  [F]' },
-  { act: 'restart', tip: 'Restart, keeping the replay  [R]' },
-  { act: 'save', tip: 'Save replay  [Ctrl+S]' },
-  { act: 'load', tip: 'Load replay  [Ctrl+O]' },
-  { act: 'sound', tip: 'Sound on/off  [M]' },
-  { act: 'phys', tip: 'Clear physics view: terrain, steel and trigger areas  [C]' },
-  { act: 'shadow', tip: 'Skill shadows: point at a lemming with a skill selected to see what it would do  [S]' },
-  { act: 'help', tip: 'Controls  [H]' },
-  { act: 'menu', tip: 'Level select  [Esc]' },
+  { act: 'back10', tip: 'Back 1 second (hold to rewind)' },
+  { act: 'back1', tip: 'Back 1 frame' },
+  { act: 'pause', tip: 'Pause (clicks and skill keys still work while paused)' },
+  { act: 'fwd1', tip: 'Forward 1 frame' },
+  { act: 'fwd10', tip: 'Forward 1 second' },
+  { act: 'ff', tip: 'Fast forward x4' },
+  { act: 'restart', tip: 'Restart, keeping the replay' },
+  { act: 'save', tip: 'Save replay' },
+  { act: 'load', tip: 'Load replay' },
+  { act: 'sound', tip: 'Sound on/off' },
+  { act: 'phys', tip: 'Clear physics view: terrain, steel and trigger areas' },
+  { act: 'shadow', tip: 'Skill shadows: point at a lemming with a skill selected to see what it would do' },
+  { act: 'help', tip: 'Controls' },
+  { act: 'menu', tip: 'Level select' },
 ];
 const BW = 20, BH = 18, BY = PANEL_H - BH - 1;
 BUTTONS.forEach((b, i) => { b.x = 2 + i * (BW + 2); b.y = BY; b.w = BW; b.h = BH; });

@@ -1,7 +1,8 @@
 // Skill shadows (like NeoLemmix): while a skill is selected and the cursor is
 // over a lemming, show what that skill would do: the bridge a builder lays,
 // the tunnel a basher or miner digs, the hole a digger or bomber makes, the
-// glue or sand a pourer leaves, the path a jumper or climber takes, and so on.
+// glue or sand a pourer leaves, the path a jumper or climber takes, where a
+// bazooka's rocket or a mortar's shell blows a hole, and so on.
 //
 // L2Mix doesn't guess this. A sandbox copy of the emulated game starts from the
 // current frame, clicks where the player would click (so the game's own
@@ -19,8 +20,9 @@ const MAX_FRAMES = 2400;     // longest look-ahead (about 2¼ minutes of game ti
 const WALK_FRAMES = 100;     // a skill that doesn't change the action right away (climber,
                              // floater, bomber's fuse, ...): how long to follow the lemming
 const STILL_FRAMES = 40;     // standing still, doing the same thing this long (blocker...): done
-const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain and the game's
-                             // flying fill pixels (glue, sand, filler) stayed unchanged this long
+const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain, the game's
+                             // flying fill pixels (glue, sand, filler) and its projectiles
+                             // (rockets, shells...) stayed unchanged this long
 const CHECK_EVERY = 2;       // frames between those checks
 
 // The look-ahead itself, on a sandbox game (L2Game.sandbox()).
@@ -36,6 +38,12 @@ export class ShadowEngine {
       const f = m.sym('FillTable'), end = m.sym('SCROLLflags');
       this.fill = f.seg === end.seg && end.off > f.off && end.off - f.off < 0x1000 ? [f.seg * 16 + f.off, end.off - f.off] : null;
     } catch { this.fill = null; }
+    // PROCESS.RKO's table of things in flight (data 74h: 10 records of 20h bytes,
+    // [+1Ah] set while one is in use; cleared at a74h, taken at a5f5h): the
+    // bazooka's rocket, the mortar's shell, arrows, spears... A projectile can
+    // fly for a while after the lemming has gone back to walking, and only
+    // then hits the terrain, so while it moves the shadow isn't finished.
+    this.proj = [0x800 + P + 0x74, 10 * 0x20];    // (DGROUP is at segment 80h)
   }
 
   // snap: the game being played (L2Game.snapshot()); input: the player's cursor.
@@ -60,11 +68,13 @@ export class ShadowEngine {
     j.path.push(m.d16(L), m.d16(L + 2));
     j.seen = m.mem.slice(maskAt, maskAt + maskLen);
     if (this.fill) j.seenFill = this.fillBytes().slice();
+    j.seenProj = this.projBytes().slice();
     g.only = L;
     return j;
   }
 
   fillBytes() { const [a, n] = this.fill; return this.g.m.mem.subarray(a, a + n); }
+  projBytes() { const [a, n] = this.proj; return this.g.m.mem.subarray(a, a + n); }
 
   // Did the terrain or a fill pixel change since the last check?
   changed(j) {
@@ -72,6 +82,10 @@ export class ShadowEngine {
     let ch = false;
     if (j.seenFill) {
       const now = this.fillBytes(), was = j.seenFill;
+      for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
+    }
+    {
+      const now = this.projBytes(), was = j.seenProj;
       for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
     }
     const was = j.seen, base = j.maskAt;

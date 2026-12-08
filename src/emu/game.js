@@ -11,6 +11,9 @@
 
 import { Machine, BOOT_MODULES } from './machine.js';
 import { SI, DI } from './cpu.js';
+import { parseLevel } from '../data/level.js';
+import { parseStyle, STYLE_NAMES } from '../data/style.js';
+import { decompress } from '../data/gscm.js';
 
 const DGROUP = 0x0080;
 const MENU = 0x741;            // L2.RKO: ColdStart's call into the front-end menu
@@ -72,6 +75,8 @@ export class L2Game {
       lemmings: m.sym('Lemmings').off, released: m.sym('TotalReleased').off, total: m.sym('TotalLemmings').off,
       home: m.sym('TotalHome').off, inLevel: m.sym('TotalIn').off, map: m.sym('MAP').off, iconVals: m.sym('IconVals').off,
       iconsType: m.sym('IconsType').off, collIndex: m.sym('CollIndex').off,
+      objList: m.sym('ObjList').off, objListEnd: m.sym('pObjList').off,
+      teleporters: m.sym('TeleporterBase').off, nTeleporters: m.sym('nTeleporter').off,
     };
   }
 
@@ -272,6 +277,46 @@ export class L2Game {
 
   render(out) { this.m.vga.render(out, SCREEN_W, SCREEN_H); }
 
+  // Entrances and teleporters, from the game's own object list (L2.RKO ObjList:
+  // records of [parts, size, type, type data...] at 0, 2, 4, 6.., then 8-byte
+  // parts from 16h, each starting with its level x, y). In level pixels.
+  //   entrances: { x, y, w, h, spawnX, spawnY }: the hatch's tile block and where lemmings appear
+  //   teleporters: { x, y, pair, partner }: CreateObjectList lists the first 10
+  //     teleporters in TeleporterBase, and the teleport trigger (PROCESS 6BEh)
+  //     sends a lemming from entry i to entry i^1. pair: 1 for entries 0/1, 2 for
+  //     2/3...; null when it goes nowhere (an 11th one, or the last of an odd count).
+  physicsObjects() {
+    const m = this.m, end = m.d16(this.sym.objListEnd), hatch = this.hatchSize();
+    const entrances = [], teleporters = [], table = [];
+    const n = Math.min(10, m.d16(this.sym.nTeleporters));
+    for (let i = 0; i < n; i++) table.push(m.d16(this.sym.teleporters + i * 2));
+    for (let p = this.sym.objList, k = 0; p < end && k < 256; k++) {
+      const size = m.d16(p + 2), type = m.d16(p + 4), x = m.d16(p + 0x16) << 16 >> 16, y = m.d16(p + 0x18) << 16 >> 16;
+      if (type === 2) entrances.push({ x, y, w: hatch.w, h: hatch.h, spawnX: x + m.d16(p + 6), spawnY: y + m.d16(p + 8) });
+      if (type === 14) {
+        const i = table.indexOf(p), j = i ^ 1;
+        teleporters.push({ p, x, y, pair: i >= 0 && j < table.length ? (i >> 1) + 1 : null });
+      }
+      if (size < 0x16) break;
+      p += size;
+    }
+    return { entrances, teleporters };
+  }
+  // The entrance hatch's size: its style's entrance object draws tile animation
+  // number <part's gfx>, a block of w x h 16x8 tiles. Read once per style.
+  hatchSize() {
+    const lf = this.m.getFile(`LEVELS/LEVEL${String(this.level).padStart(3, '0')}.DAT`);
+    if (this.hatchFor === lf) return this.hatch;      // (a pack or level file can put another level in the same slot)
+    this.hatchFor = lf; this.hatch = { w: 48, h: 24 };
+    try {
+      const style = STYLE_NAMES[parseLevel(decompress(lf)).mapStyle];
+      const st = (this.styleCache ??= {})[style] ??= parseStyle(decompress(this.m.getFile(`STYLES/${style.toUpperCase()}.DAT`)));
+      const ent = st.objects.find(o => o.typeName === 'Entrance'), a = ent && st.tileAnims[ent.comps[0]?.gfx];
+      if (a) this.hatch = { w: a.w * 16, h: a.h * 8 };
+    } catch (e) { console.warn('hatch size', e); }
+    return this.hatch;
+  }
+
   // "Clear physics" view (like NeoLemmix): the level area drawn from the game's
   // own collision data instead of its graphics. Each 16x8 map cell has two
   // words (GetCollision, L2.RKO 3688h):
@@ -356,6 +401,21 @@ export class L2Game {
         if (px >= 0 && py >= 0 && px < W && py < VIEW_H) out[py * W + px] = rgb(255, 255, 255);
       }
     }
+    // entrance hatches: their own pixels from the normal picture (outside terrain),
+    // and a small arrow where the lemmings drop out
+    const objs = this.physicsObjects();
+    for (const e of objs.entrances) {
+      const x0 = e.x - scx - 48, y0 = e.y - scy - 16;
+      for (let y = Math.max(0, y0); y < Math.min(VIEW_H, y0 + e.h); y++)
+        for (let x = Math.max(0, x0); x < Math.min(W, x0 + e.w); x++)
+          if (!solid(x + scx + 48, y + scy + 16)) out[y * W + x] = orig[y * W + x];
+      const sx = e.spawnX - scx - 48, sy = e.spawnY - scy - 16;
+      for (let d = 0; d < 4; d++) for (let k = -3 + d; k <= 3 - d; k++) {
+        const qx = sx + k, qy = sy - 3 + d;
+        if (qx >= 0 && qy >= 0 && qx < W && qy < VIEW_H) out[qy * W + qx] = rgb(255, 255, 255);
+      }
+    }
+    this.physicsObjs = objs;
     // lemmings: their pixels from the normal picture (sprite colours 1-7, not inside terrain)
     const L = this.sym.lemmings;
     for (let i = 0; i < 60; i++) {

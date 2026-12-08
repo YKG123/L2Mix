@@ -91,13 +91,21 @@ code { background: #ffffff14; padding: 0 4px; border-radius: 3px; }
 #tools button.on { background: #6a5b16; border-color: var(--sel); }
 #minimap { margin-left: auto; background: #000; image-rendering: pixelated; cursor: pointer; border: 1px solid #ffffff22; height: 66px; }
 
-#help { position: fixed; right: 16px; top: 16px; background: var(--panel); border: 1px solid #ffffff22; border-radius: 10px; padding: 12px 18px; z-index: 10; max-width: 420px; }
+#help { position: fixed; right: 16px; top: 16px; background: var(--panel); border: 1px solid #ffffff22; border-radius: 10px; padding: 12px 18px; z-index: 10; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 #help h2 { margin: 0 0 8px; font-size: 16px; }
 #help td { padding: 2px 10px 2px 0; vertical-align: top; }
 #help td:first-child { color: var(--warn); white-space: nowrap; }
 
 .linklike { color: #9fc6ff; text-decoration: underline; cursor: pointer; }
 #panel .hint { flex: 1; min-width: 200px; }
+#help p { margin: 8px 0; font-size: 13px; }
+.help-head { display: flex; justify-content: space-between; align-items: center; }
+#help .key { display: inline-flex; align-items: center; gap: 2px; background: #ffffff14; border: 1px solid #ffffff2a; border-radius: 4px; padding: 0 2px 0 6px; margin: 0 4px 3px 0; font-size: 12px; white-space: nowrap; }
+#help .key button, #help .key-add { background: none; border: none; color: var(--dim); cursor: pointer; padding: 0 4px; font: inherit; }
+#help .key button:hover, #help .key-add:hover { color: var(--ink); }
+#help .key-add { border: 1px dashed #ffffff33; border-radius: 4px; font-size: 12px; margin-bottom: 3px; }
+#help .key-add.capturing { color: var(--warn); border-color: var(--warn); }
+#help td:first-child { white-space: normal; min-width: 150px; }
 </style>
 </head>
 <body>
@@ -116,7 +124,7 @@ code { background: #ffffff14; padding: 0 4px; border-radius: 3px; }
       <p class="hint">If folder picking doesn’t work in your browser:
         <label class="linklike">select all the files instead…<input id="pick-files" type="file" multiple hidden></label>
         (open the Lemmings 2 folder, press Ctrl+A, then also add the files inside STYLES, LEVELS and FRONTEND/GFXIFFS/PREFS.IFF).</p>
-      <p class="hint">Or drag the folder onto this page. Files are kept in your browser’s storage so you only need to do this once — nothing is uploaded anywhere.</p>
+      <p class="hint">Uploaded files are kept in the browser's localStorage. You only need to do this once.</p>
       <p id="load-status" class="status"></p>
     </div>
   </section>
@@ -127,15 +135,18 @@ code { background: #ffffff14; padding: 0 4px; border-radius: 3px; }
       <h1>L2Mix</h1>
       <div class="menu-tools">
         <label class="opt">Lemmings per level <input id="opt-lems" type="number" min="1" max="60" value="60"></label>
+        <button id="btn-open-level" class="btn" title="Play a single level file, e.g. one you’re making in an editor. R re-reads it from disk.">Open level file…</button>
+        <input id="open-level" type="file" accept=".dat,.DAT" hidden>
         <label class="btn">Load replay… <input id="menu-load-replay" type="file" accept=".l2rp,.json" hidden></label>
+        <button id="btn-controls" class="btn subtle">Controls</button>
         <button id="btn-forget" class="btn subtle" title="Forget the cached game files">Change data folder</button>
       </div>
     </header>
     <nav id="pack-tabs" class="tabs"></nav>
     <input id="pack-pick" type="file" accept=".zip,.dat" multiple hidden>
+    <p id="replay-pick" class="status hidden"></p>
     <p id="sound-note" class="hint hidden">No sound: your saved game files don’t include the MUSIC folder. Use “Change data folder” and pick the Lemmings 2 folder again to add it.</p>
     <div id="tribes"></div>
-    <p class="hint footer">Levels run on the original Lemmings 2 game code. See README for controls.</p>
   </section>
 
 
@@ -148,27 +159,20 @@ code { background: #ffffff14; padding: 0 4px; border-radius: 3px; }
   </section>
 </div>
 <div id="help" class="hidden">
-  <h2>Controls</h2>
-  <table>
-    <tr><td>Mouse</td><td>Exactly as in Lemmings 2: pick a skill on the panel, click a lemming; push against the screen edge to scroll</td></tr>
-    <tr><td>Arrow keys</td><td>Scroll (also while paused)</td></tr>
-    <tr><td>1–8</td><td>Select skill 1–8 on the game’s panel</td></tr>
-    <tr><td>Space / P</td><td>Pause (L2Mix’s own pause)</td></tr>
-    <tr><td>Click while paused</td><td>Works as usual (assign skills, pick skills) without the level moving</td></tr>
-    <tr><td>, / .</td><td>Step one frame back / forward</td></tr>
-    <tr><td>- / =</td><td>Skip one second back / forward</td></tr>
-    <tr><td>Backspace (hold)</td><td>Rewind</td></tr>
-    <tr><td>F</td><td>Fast forward ×4</td></tr>
-    <tr><td>R</td><td>Restart (keeps the replay)</td></tr>
-    <tr><td>M</td><td>Sound on/off</td></tr>
-    <tr><td>Z / X (hold)</td><td>Direction select: only pick left-facing (Z) or right-facing (X) lemmings, like NeoLemmix</td></tr>
-    <tr><td>S</td><td>Skill shadows on/off: with a skill selected, point at a lemming to see what it would do (white dotted: terrain it adds, pink outline: terrain it removes, blue dots: where it goes)</td></tr>
-    <tr><td>C</td><td>Clear physics view: grey checkerboard = terrain, blue = steel, purple = object trigger areas (traps, frogs, carpets, springs…), green = exit, deep blue = water/deadly, pink = other level triggers, orange = tribe hazard. A lemming sets a trigger off when its feet are inside it; one-pixel triggers get a ring (the white dot is the pixel).</td></tr>
-    <tr><td>Ctrl+S / Ctrl+O</td><td>Save / load replay</td></tr>
-    <tr><td>H or ?</td><td>This help</td></tr>
-    <tr><td>Esc</td><td>Level select</td></tr>
-  </table>
-  <p>Rewinding and then clicking discards the rest of the replay from that point, like NeoLemmix.
+  <div class="help-head"><h2>Controls</h2><button id="help-close" class="btn subtle" title="Close">×</button></div>
+  <p>Mouse: exactly as in Lemmings 2. Pick a skill on the panel, click a lemming, push against the screen
+     edge to scroll. Clicking while paused works as usual (assign skills, pick skills) without the level moving.</p>
+  <table><tbody id="help-keys"></tbody></table>
+  <p class="hint">+ adds a key (or the middle / back / forward mouse button), × removes one. A key can do one thing;
+     giving it to another action moves it. <button id="help-reset" class="btn subtle">Reset to defaults</button></p>
+  <p class="hint"><b>Skill shadows:</b> with a skill selected, point at a lemming to see what it would do (white dotted:
+     terrain it adds, pink outline: terrain it removes, blue dots: where it goes).
+     <b>Clear physics:</b> grey checkerboard = terrain, blue = steel, purple = object trigger areas (traps, frogs,
+     carpets, springs…), green = exit, deep blue = water/deadly, pink = other level triggers, orange = tribe hazard.
+     A lemming sets a trigger off when its feet are inside it; one-pixel triggers get a ring (the white dot is the pixel).
+     Entrance hatches are shown, with an arrow where lemmings drop out. Teleporters get a numbered badge: a lemming
+     going into one comes out of the other with the same number (both ways); “?” has no partner.</p>
+  <p class="hint">Rewinding and then clicking discards the rest of the replay from that point, like NeoLemmix.
      Watching a replay, your first click takes over.</p>
 </div>
 <script type="text/plain" id="shadow-worker-src">
@@ -1797,6 +1801,382 @@ function setReg(c, k, v) {
 
 return { BOOT_MODULES, Machine, compactSnapshot, expandSnapshot, normPath, hex };
 })();
+__m["src/data/form.js"] = (() => {
+// IFF-style FORM container used by L2 data files. Sizes are big-endian;
+// chunk payloads are little-endian.
+function fourcc(bytes, p) {
+  return String.fromCharCode(bytes[p], bytes[p + 1], bytes[p + 2], bytes[p + 3]);
+}
+
+function parseForm(bytes) {
+  if (fourcc(bytes, 0) !== 'FORM') throw new Error('not a FORM file');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const type = fourcc(bytes, 8);
+  const chunks = [];
+  let p = 12;
+  while (p + 8 <= bytes.length) {
+    const id = fourcc(bytes, p);
+    const size = dv.getUint32(p + 4, false);
+    chunks.push({ id, offset: p + 8, size, bytes: bytes.subarray(p + 8, p + 8 + size) });
+    p += 8 + size;
+  }
+  const map = new Map(chunks.map(c => [c.id, c]));
+  return { type, chunks, get: id => map.get(id) };
+}
+
+// Little-endian cursor over a Uint8Array.
+class Reader {
+  constructor(bytes, pos = 0) {
+    this.b = bytes; this.p = pos;
+    this.dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+  u8() { return this.b[this.p++]; }
+  i8() { return this.dv.getInt8(this.p++); }
+  u16() { const v = this.dv.getUint16(this.p, true); this.p += 2; return v; }
+  i16() { const v = this.dv.getInt16(this.p, true); this.p += 2; return v; }
+  u16be() { const v = this.dv.getUint16(this.p, false); this.p += 2; return v; }
+  u32() { const v = this.dv.getUint32(this.p, true); this.p += 4; return v; }
+  bytes(n) { const v = this.b.subarray(this.p, this.p + n); this.p += n; return v; }
+  str(n) { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(this.b[this.p + i]); this.p += n; return s; }
+}
+
+return { fourcc, parseForm, Reader };
+})();
+__m["src/data/level.js"] = (() => {
+// L2 level file (LEVELS/LEVELnnn.DAT, FORM type L2LV).
+const { parseForm, Reader } = __m["src/data/form.js"];
+
+const SKILLS = ['None', 'Jumper', 'Runner', 'Filler', 'Ballooner', 'Archer', 'Attractor', 'Bomber',
+  'Scooper', 'Hopper', 'Skater', 'Kayaker', 'Swimmer', 'Roller', 'MagicCarpet', 'ClubBasher', 'Thrower',
+  'Digger', 'Climber', 'Builder', 'Basher', 'Miner', 'Floater', 'LaserBlaster', 'Exploder', 'MagnoBooter',
+  'Bazooker', 'Spearer', 'Fencer', 'Stomper', 'Skier', 'Stacker', 'PoleVaulter', 'Mortar', 'Platformer',
+  'Diver', 'FlameThrower', 'Superlem', 'Surfer', 'Planter', 'Parachuter', 'Slider', 'RockClimber', 'JetPack',
+  'Shimmier', 'Roper', 'Twister', 'SandPourer', 'GluePourer', 'IcarusWings', 'HangGlider', 'Blocker'];
+
+const ARR_WIDTH = [80, 64, 50, 40, 32, 24, 20];
+
+function parseLevel(bytes, fileName = '') {
+  const f = parseForm(bytes);
+  if (f.type !== 'L2LV') throw new Error('not a level file');
+  let r = new Reader(f.get('L2LH').bytes);
+  const h = {};
+  h.name = r.str(24).replace(/\0.*$/, '').trim();
+  const ids = []; for (let i = 0; i < 8; i++) ids.push(r.u16());
+  const amounts = r.bytes(8);
+  h.skills = ids.map((id, i) => ({ id, name: SKILLS[id] || `S${id}`, amount: amounts[i] })).filter(s => s.amount > 0 && s.id > 0);
+  h.minutes = r.u8(); r.u8(); h.seconds = r.u8(); r.u8();
+  h.styleId = r.u16(); h.startX = r.u16(); h.startY = r.u16();
+  h.clipLeft = r.u16(); h.clipTop = r.u16(); h.clipRight = r.u16(); h.clipBottom = r.u16();
+  h.acceptableLoss = r.u16(); h.releaseRate = r.i16();
+
+  r = new Reader(f.get('L2MH').bytes);
+  const mapStyle = r.u16(), arrangement = r.u16();
+
+  const mp = f.get('L2MP').bytes;
+  const nCells = mp.length / 4;
+  const mdv = new DataView(mp.buffer, mp.byteOffset, mp.length);
+  const stride = (ARR_WIDTH[arrangement] ?? 40) + 2;
+  const rows = Math.floor(nCells / stride);
+
+  // Level size in tiles (from the scroll clip rect + one screen).
+  const W = Math.floor((h.clipRight + 320) / 16);
+  const H = Math.floor((h.clipBottom + 160) / 8);
+  const cells = new Uint16Array(W * H).fill(0xffff); // tile ids
+  const layers = new Uint16Array(W * H);
+  // Map data has a 1-column border on the left and 2 rows on top.
+  for (let my = 2; my < rows - 2; my++) {
+    const ty = my - 2; if (ty >= H) break;
+    for (let mx = 1; mx < stride - 1; mx++) {
+      const tx = mx - 1; if (tx >= W) break;
+      const i = (my * stride + mx) * 4;
+      layers[ty * W + tx] = mdv.getUint16(i, true);
+      cells[ty * W + tx] = mdv.getUint16(i + 2, false);
+    }
+  }
+
+  r = new Reader(f.get('L2BO').bytes);
+  const objects = [];
+  for (let i = 0; i < 64; i++) {
+    const id = r.u16(), x = r.i16(), y = r.i16(), rx = r.u16(), ry = r.u16();
+    if (id !== 0xffff) objects.push({ id, x, y, rx, ry });
+  }
+  return { fileName, ...h, mapStyle, arrangement, widthTiles: W, heightTiles: H,
+    width: W * 16, height: H * 8, cells, layers, objects };
+}
+
+return { SKILLS, parseLevel };
+})();
+__m["src/data/sprite.js"] = (() => {
+// L2 planar-RLE sprite decoding (shared by L2SS style sprites, VLEMMS frames,
+// INTERN/MASKS). A sprite is stored as 4 layers; layer n holds pixel columns
+// n, n+4, n+8 ... Each layer is a stream of nibble commands (high nibble first):
+//   bit3 = 0: copy (bits0-2) literal bytes;  bit3 = 1: skip (bits0-2) columns.
+// A low nibble of 0 ends the row. A high nibble of 0xF at row start ends the layer.
+// Pixel values are palette indexes; values >127 have 128 subtracted; 0 = transparent.
+
+function decodeLayers(bytes, width, height, layerStarts) {
+  const pix = new Uint8Array(width * height);
+  for (let layer = 0; layer < 4; layer++) {
+    let p = layerStarts[layer];
+    let x = 0, y = 0;
+    while (p < bytes.length && y < height + 64) {
+      const byte = bytes[p++];
+      const hi = byte >> 4, lo = byte & 15;
+      if (x === 0 && hi === 15) break;
+      for (const nib of [hi, lo]) {
+        const cnt = nib & 7;
+        if (nib & 8) { x += cnt; }
+        else {
+          for (let k = 0; k < cnt; k++) {
+            let v = bytes[p++];
+            if (v > 127) v -= 128;
+            const px = x * 4 + layer;
+            if (px < width && y < height && v) pix[y * width + px] = v;
+            x++;
+          }
+        }
+      }
+      if (lo === 0) { x = 0; y++; }
+    }
+  }
+  return pix;
+}
+
+// Linearise a 16x8 planar tile (128 bytes): out[(b%32)*4 + b/32] = in[b]
+function linearTile(src, off) {
+  const out = new Uint8Array(128);
+  for (let b = 0; b < 128; b++) out[((b % 32) * 4) + (b >> 5)] = src[off + b] & 127;
+  return out;
+}
+
+return { decodeLayers, linearTile };
+})();
+__m["src/data/style.js"] = (() => {
+// L2 tribe style (STYLES/*.DAT, FORM type L2VG).
+const { parseForm, Reader } = __m["src/data/form.js"];
+const { decodeLayers, linearTile } = __m["src/data/sprite.js"];
+
+const STYLE_NAMES = ['classic', 'beach', 'caveman', 'circus', 'egyptian', 'highland',
+  'medieval', 'outdoor', 'polar', 'shadow', 'space', 'sports'];
+
+// Background colours used for each tribe (from the DOS palette, approx).
+const STYLE_BG = {
+  classic: [0, 0, 0], beach: [16, 0, 97], caveman: [0, 0, 32], circus: [0, 0, 0],
+  egyptian: [0, 32, 48], highland: [32, 32, 48], medieval: [44, 0, 44], outdoor: [16, 48, 81],
+  polar: [0, 0, 81], shadow: [0, 48, 97], space: [0, 16, 32], sports: [65, 0, 178],
+};
+
+const OBJECT_TYPES = ['ChainSwing', 'Cannon', 'Entrance', 'Exit', 'Trampoline', 'Steel', 'Water',
+  'Catapult', 'Ice', 'TriggeredTrap', 'ConstantTrap', 'ConstantTrap2', 'Launcher', 'Switch', 'Teleporter', 'Tube'];
+
+const INTERACTION_TYPES = ['General', 'CannonPart1', 'CannonPart2', 'CatapultPart1', 'CatapultPart2',
+  'CatapultPart3', 'KillAndPlayAnim', 'KeepAndPlayAnim', 'KillAnim', 'Launch', 'Switch', 'Trampoline',
+  'Teleport', 'Tube', 'Chain'];
+
+function parsePalette(chunk) {
+  const r = new Reader(chunk.bytes);
+  r.u16();
+  const pal = [];
+  for (let i = 0; i < 128; i++) {
+    const R = r.u8() & 63, G = r.u8() & 63, B = r.u8() & 63;
+    pal.push([(R << 2) | (R >> 4), (G << 2) | (G >> 4), (B << 2) | (B >> 4)]);
+  }
+  return pal;
+}
+
+// L2SS: list of planar sprites. Returns [{w,h,pix,off}] where off is the record
+// offset (relative to the chunk start) used by L2SF references.
+function parseSprites(chunk) {
+  const b = chunk.bytes;
+  const r = new Reader(b);
+  const count = r.u16();
+  const sprites = [];
+  let base = 4; // l2ssStartOffset: chunk + 4, advancing by 2 per sprite
+  for (let i = 0; i < count; i++) {
+    const recStart = r.p;
+    const size = r.u16();
+    const off = r.p;
+    const w = r.u16(), h = r.u16();
+    const lo = [r.u16(), r.u16(), r.u16(), r.u16()];
+    const pix = decodeLayers(b, w, h, lo.map(x => base + x));
+    sprites.push({ w, h, pix, rec: recStart, off });
+    r.p = off + size;
+    base += 2;
+  }
+  return sprites;
+}
+
+// Map an offset reference onto the index of the record with that offset; we
+// try a couple of plausible bases and pick the one where all references resolve.
+function resolver(recordOffsets, refs, label) {
+  for (const delta of [0]) {
+    const m = new Map(recordOffsets.map((o, i) => [o + delta, i]));
+    if (refs.every(x => m.has(x))) return x => m.get(x);
+  }
+  // fallback: rank among sorted unique refs (what L2Player did)
+  const uniq = [...new Set(refs)].sort((a, b) => a - b);
+  const m = new Map(uniq.map((o, i) => [o, i]));
+  console.warn(`style: ${label} offsets resolved by rank`);
+  return x => m.get(x);
+}
+
+function parseStyle(bytes, name = '') {
+  const f = parseForm(bytes);
+  if (f.type !== 'L2VG') throw new Error('not a style file');
+  const style = { name, palette: parsePalette(f.get('L2CL')) };
+
+  // --- sprite frames
+  const sprites = parseSprites(f.get('L2SS'));
+  // L2SF: frame info {offX, offY, l2ssOffset}
+  let r = new Reader(f.get('L2SF').bytes);
+  const nInfo = r.u16();
+  const frameInfo = [];
+  for (let i = 0; i < nInfo; i++) frameInfo.push({ rec: r.p, ox: r.i16(), oy: r.i16(), ss: r.u16() });
+  const ssIdx = resolver(sprites.map((s, i) => s.rec - 2 - 2 * i), frameInfo.map(fi => fi.ss), 'L2SS');
+  for (const fi of frameInfo) fi.sprite = ssIdx(fi.ss);
+  // L2SA: animations: list of frame-info offsets
+  r = new Reader(f.get('L2SA').bytes);
+  const nAnim = r.u16();
+  const animRaw = [];
+  for (let i = 0; i < nAnim; i++) {
+    const n = r.u16(); const offs = [];
+    for (let k = 0; k < n; k++) offs.push(r.u16());
+    animRaw.push(offs);
+  }
+  const sfIdx = resolver(frameInfo.map(fi => fi.rec - 2), animRaw.flat(), 'L2SF');
+  style.sprites = sprites;
+  style.frames = frameInfo.map(fi => ({ ox: fi.ox, oy: fi.oy, sprite: fi.sprite }));
+  style.spriteAnims = animRaw.map(a => a.map(sfIdx));
+  // L2SI: anim pointers (index list)
+  r = new Reader(f.get('L2SI').bytes);
+  const nSI = r.u16(); style.animPointer = [];
+  for (let i = 0; i < nSI; i++) style.animPointer.push(r.u16());
+
+  // --- tiles
+  const bl = f.get('L2BL');
+  r = new Reader(bl.bytes);
+  const nTiles = r.u16();
+  style.tileCount = nTiles;
+  style.tiles = new Uint8Array(nTiles * 128);
+  for (let t = 0; t < nTiles; t++) style.tiles.set(linearTile(bl.bytes, 2 + t * 128), t * 128);
+
+  // L2BE: editor presets
+  r = new Reader(f.get('L2BE').bytes);
+  const nPre = r.u16(); style.presets = [];
+  for (let i = 0; i < nPre; i++) {
+    const u1 = r.u8(), u2 = r.u8(), w = r.u8(), h = r.u8(); r.u16();
+    const tiles = []; for (let k = 0; k < w * h; k++) tiles.push(r.u16());
+    style.presets.push({ w, h, tiles, u1, u2 });
+  }
+
+  // L2BF: tile-animation frames (tile id grids)
+  r = new Reader(f.get('L2BF').bytes);
+  const nBF = r.u16(); const bf = [];
+  for (let i = 0; i < nBF; i++) {
+    const rec = r.p; const size = r.u16(); const ids = [];
+    for (let k = 0; k < size / 2; k++) ids.push(r.u16());
+    bf.push({ rec, ids });
+  }
+  // L2BA: tile animations {frames, w, h, l2bfOffsets}
+  r = new Reader(f.get('L2BA').bytes);
+  const nBA = r.u16(); const ba = [];
+  for (let i = 0; i < nBA; i++) {
+    const n = r.u16(), w = r.u16(), h = r.u16(); const offs = [];
+    for (let k = 0; k < n; k++) offs.push(r.u16());
+    ba.push({ w, h, offs });
+  }
+  const bfIdx = resolver(bf.map((x, i) => x.rec - 2 - 2 * i), ba.flatMap(a => a.offs), 'L2BF');
+  style.tileAnims = ba.map(a => ({ w: a.w, h: a.h, frames: a.offs.map(o => bf[bfIdx(o)].ids) }));
+  r = new Reader(f.get('L2BI').bytes);
+  const nBI = r.u16(); style.tileAnimPointer = [];
+  for (let i = 0; i < nBI; i++) style.tileAnimPointer.push(r.u16());
+
+  // L2OB: objects
+  r = new Reader(f.get('L2OB').bytes);
+  const nObj = r.u16(); style.objects = [];
+  for (let i = 0; i < nObj; i++) {
+    const nSub = r.u16(), type = r.u16();
+    const data = r.bytes(14);
+    const dv = new DataView(data.buffer, data.byteOffset, 14);
+    const sound = r.u16();
+    const comps = [];
+    for (let k = 0; k < nSub; k++) {
+      const interaction = r.u8(), render = r.u8(), ox = r.i16(), oy = r.i16(), something = r.u8();
+      const trig = r.u16(), layer = r.u8(), gfx = r.u8(), misc = r.u8();
+      comps.push({
+        interaction, render, ox, oy, something, trig, layer, gfx, misc,
+        steam: !!(render & 4), interactive: !!(render & 8), repeatY: !!(render & 16), repeatX: !!(render & 32),
+        relY: !!(render & 64), relX: !!(render & 128),
+        triggerType: (trig >> 3) & 3, trigX: (trig >> 5) & 15, trigY: (trig >> 9) & 7,
+        trigArea: (trig >> 12) & 3, surface: (trig >> 14) & 3,
+        loop: !!(misc & 16), isSprite: !!(misc & 32), chain: !!(misc & 64), hidden: !!(misc & 128),
+      });
+    }
+    const words = []; for (let k = 0; k < 7; k++) words.push(dv.getInt16(k * 2, true));
+    style.objects.push({ id: i, type, typeName: OBJECT_TYPES[type] || `T${type}`, data: words, flags: data[6], sound, comps });
+  }
+
+  // L2BS: 2-pixel minimap colours per tile
+  const bs = f.get('L2BS');
+  if (bs) {
+    r = new Reader(bs.bytes); const n = r.u16(); style.preview = new Uint8Array(n * 2);
+    for (let i = 0; i < n * 2; i++) style.preview[i] = r.u8();
+  }
+  return style;
+}
+
+// Trigger rectangle for a component, relative to the component origin.
+function triggerRect(c) {
+  switch (c.trigArea) {
+    case 0: return { x: c.trigX, y: c.trigY, w: 16, h: 8 };
+    case 1: return { x: c.trigX, y: c.trigY, w: 1, h: 1 };
+    case 2: return { x: c.trigX - 2, y: c.trigY - 2, w: 5, h: 5 };
+    default: return { x: c.trigX - 4, y: c.trigY - 4, w: 9, h: 9 };
+  }
+}
+
+return { STYLE_NAMES, STYLE_BG, OBJECT_TYPES, INTERACTION_TYPES, parsePalette, parseSprites, parseStyle, triggerRect };
+})();
+__m["src/data/gscm.js"] = (() => {
+// GSCM decompression (Lemmings 2: The Tribes, DOS).
+// Layout: "GSCM" u32le unpackedSize, then chunks:
+//   u8 lastFlag, u16le n, u8 list[n], u8 a[n], u8 b[n], u16le dataSize, u8 data[dataSize]
+// Each chunk starts with a 256-entry dictionary (entry i = byte i); for each x,
+// sym[list[x]] = sym[a[x]] ++ sym[b[x]]. Data bytes are symbol indexes.
+// Files without the "GSCM" magic are stored uncompressed.
+
+function isGSCM(bytes) {
+  return bytes.length >= 8 && bytes[0] === 0x47 && bytes[1] === 0x53 && bytes[2] === 0x43 && bytes[3] === 0x4d;
+}
+
+function decompress(bytes) {
+  if (!isGSCM(bytes)) return bytes;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const size = dv.getUint32(4, true);
+  const out = new Uint8Array(size);
+  let o = 0, p = 8;
+  for (;;) {
+    const last = bytes[p++];
+    const n = dv.getUint16(p, true); p += 2;
+    const list = p, a = p + n, b = p + 2 * n; p += 3 * n;
+    const ds = dv.getUint16(p, true); p += 2;
+    // dictionary as arrays of byte arrays (symbols can be multi-byte)
+    const sym = new Array(256);
+    for (let i = 0; i < 256; i++) sym[i] = [i];
+    for (let x = 0; x < n; x++) sym[bytes[list + x]] = sym[bytes[a + x]].concat(sym[bytes[b + x]]);
+    for (let i = 0; i < ds; i++) {
+      const s = sym[bytes[p + i]];
+      for (let k = 0; k < s.length; k++) out[o++] = s[k];
+    }
+    p += ds;
+    if (last) break;
+  }
+  if (o !== size) throw new Error(`GSCM size mismatch ${o} != ${size}`);
+  return out;
+}
+
+return { isGSCM, decompress };
+})();
 __m["src/emu/game.js"] = (() => {
 // High-level wrapper: the original Lemmings 2 level code running on the
 // emulated machine, driven one game frame at a time.
@@ -1811,6 +2191,9 @@ __m["src/emu/game.js"] = (() => {
 
 const { Machine, BOOT_MODULES } = __m["src/emu/machine.js"];
 const { SI, DI } = __m["src/emu/cpu.js"];
+const { parseLevel } = __m["src/data/level.js"];
+const { parseStyle, STYLE_NAMES } = __m["src/data/style.js"];
+const { decompress } = __m["src/data/gscm.js"];
 
 const DGROUP = 0x0080;
 const MENU = 0x741;            // L2.RKO: ColdStart's call into the front-end menu
@@ -1872,6 +2255,8 @@ class L2Game {
       lemmings: m.sym('Lemmings').off, released: m.sym('TotalReleased').off, total: m.sym('TotalLemmings').off,
       home: m.sym('TotalHome').off, inLevel: m.sym('TotalIn').off, map: m.sym('MAP').off, iconVals: m.sym('IconVals').off,
       iconsType: m.sym('IconsType').off, collIndex: m.sym('CollIndex').off,
+      objList: m.sym('ObjList').off, objListEnd: m.sym('pObjList').off,
+      teleporters: m.sym('TeleporterBase').off, nTeleporters: m.sym('nTeleporter').off,
     };
   }
 
@@ -2072,6 +2457,46 @@ class L2Game {
 
   render(out) { this.m.vga.render(out, SCREEN_W, SCREEN_H); }
 
+  // Entrances and teleporters, from the game's own object list (L2.RKO ObjList:
+  // records of [parts, size, type, type data...] at 0, 2, 4, 6.., then 8-byte
+  // parts from 16h, each starting with its level x, y). In level pixels.
+  //   entrances: { x, y, w, h, spawnX, spawnY }: the hatch's tile block and where lemmings appear
+  //   teleporters: { x, y, pair, partner }: CreateObjectList lists the first 10
+  //     teleporters in TeleporterBase, and the teleport trigger (PROCESS 6BEh)
+  //     sends a lemming from entry i to entry i^1. pair: 1 for entries 0/1, 2 for
+  //     2/3...; null when it goes nowhere (an 11th one, or the last of an odd count).
+  physicsObjects() {
+    const m = this.m, end = m.d16(this.sym.objListEnd), hatch = this.hatchSize();
+    const entrances = [], teleporters = [], table = [];
+    const n = Math.min(10, m.d16(this.sym.nTeleporters));
+    for (let i = 0; i < n; i++) table.push(m.d16(this.sym.teleporters + i * 2));
+    for (let p = this.sym.objList, k = 0; p < end && k < 256; k++) {
+      const size = m.d16(p + 2), type = m.d16(p + 4), x = m.d16(p + 0x16) << 16 >> 16, y = m.d16(p + 0x18) << 16 >> 16;
+      if (type === 2) entrances.push({ x, y, w: hatch.w, h: hatch.h, spawnX: x + m.d16(p + 6), spawnY: y + m.d16(p + 8) });
+      if (type === 14) {
+        const i = table.indexOf(p), j = i ^ 1;
+        teleporters.push({ p, x, y, pair: i >= 0 && j < table.length ? (i >> 1) + 1 : null });
+      }
+      if (size < 0x16) break;
+      p += size;
+    }
+    return { entrances, teleporters };
+  }
+  // The entrance hatch's size: its style's entrance object draws tile animation
+  // number <part's gfx>, a block of w x h 16x8 tiles. Read once per style.
+  hatchSize() {
+    const lf = this.m.getFile(`LEVELS/LEVEL${String(this.level).padStart(3, '0')}.DAT`);
+    if (this.hatchFor === lf) return this.hatch;      // (a pack or level file can put another level in the same slot)
+    this.hatchFor = lf; this.hatch = { w: 48, h: 24 };
+    try {
+      const style = STYLE_NAMES[parseLevel(decompress(lf)).mapStyle];
+      const st = (this.styleCache ??= {})[style] ??= parseStyle(decompress(this.m.getFile(`STYLES/${style.toUpperCase()}.DAT`)));
+      const ent = st.objects.find(o => o.typeName === 'Entrance'), a = ent && st.tileAnims[ent.comps[0]?.gfx];
+      if (a) this.hatch = { w: a.w * 16, h: a.h * 8 };
+    } catch (e) { console.warn('hatch size', e); }
+    return this.hatch;
+  }
+
   // "Clear physics" view (like NeoLemmix): the level area drawn from the game's
   // own collision data instead of its graphics. Each 16x8 map cell has two
   // words (GetCollision, L2.RKO 3688h):
@@ -2156,6 +2581,21 @@ class L2Game {
         if (px >= 0 && py >= 0 && px < W && py < VIEW_H) out[py * W + px] = rgb(255, 255, 255);
       }
     }
+    // entrance hatches: their own pixels from the normal picture (outside terrain),
+    // and a small arrow where the lemmings drop out
+    const objs = this.physicsObjects();
+    for (const e of objs.entrances) {
+      const x0 = e.x - scx - 48, y0 = e.y - scy - 16;
+      for (let y = Math.max(0, y0); y < Math.min(VIEW_H, y0 + e.h); y++)
+        for (let x = Math.max(0, x0); x < Math.min(W, x0 + e.w); x++)
+          if (!solid(x + scx + 48, y + scy + 16)) out[y * W + x] = orig[y * W + x];
+      const sx = e.spawnX - scx - 48, sy = e.spawnY - scy - 16;
+      for (let d = 0; d < 4; d++) for (let k = -3 + d; k <= 3 - d; k++) {
+        const qx = sx + k, qy = sy - 3 + d;
+        if (qx >= 0 && qy >= 0 && qx < W && qy < VIEW_H) out[qy * W + qx] = rgb(255, 255, 255);
+      }
+    }
+    this.physicsObjs = objs;
     // lemmings: their pixels from the normal picture (sprite colours 1-7, not inside terrain)
     const L = this.sym.lemmings;
     for (let i = 0; i < 60; i++) {
@@ -2217,7 +2657,8 @@ __m["src/emu/shadow.js"] = (() => {
 // Skill shadows (like NeoLemmix): while a skill is selected and the cursor is
 // over a lemming, show what that skill would do: the bridge a builder lays,
 // the tunnel a basher or miner digs, the hole a digger or bomber makes, the
-// glue or sand a pourer leaves, the path a jumper or climber takes, and so on.
+// glue or sand a pourer leaves, the path a jumper or climber takes, where a
+// bazooka's rocket or a mortar's shell blows a hole, and so on.
 //
 // L2Mix doesn't guess this. A sandbox copy of the emulated game starts from the
 // current frame, clicks where the player would click (so the game's own
@@ -2235,8 +2676,9 @@ const MAX_FRAMES = 2400;     // longest look-ahead (about 2¼ minutes of game ti
 const WALK_FRAMES = 100;     // a skill that doesn't change the action right away (climber,
                              // floater, bomber's fuse, ...): how long to follow the lemming
 const STILL_FRAMES = 40;     // standing still, doing the same thing this long (blocker...): done
-const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain and the game's
-                             // flying fill pixels (glue, sand, filler) stayed unchanged this long
+const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain, the game's
+                             // flying fill pixels (glue, sand, filler) and its projectiles
+                             // (rockets, shells...) stayed unchanged this long
 const CHECK_EVERY = 2;       // frames between those checks
 
 // The look-ahead itself, on a sandbox game (L2Game.sandbox()).
@@ -2252,6 +2694,12 @@ class ShadowEngine {
       const f = m.sym('FillTable'), end = m.sym('SCROLLflags');
       this.fill = f.seg === end.seg && end.off > f.off && end.off - f.off < 0x1000 ? [f.seg * 16 + f.off, end.off - f.off] : null;
     } catch { this.fill = null; }
+    // PROCESS.RKO's table of things in flight (data 74h: 10 records of 20h bytes,
+    // [+1Ah] set while one is in use; cleared at a74h, taken at a5f5h): the
+    // bazooka's rocket, the mortar's shell, arrows, spears... A projectile can
+    // fly for a while after the lemming has gone back to walking, and only
+    // then hits the terrain, so while it moves the shadow isn't finished.
+    this.proj = [0x800 + P + 0x74, 10 * 0x20];    // (DGROUP is at segment 80h)
   }
 
   // snap: the game being played (L2Game.snapshot()); input: the player's cursor.
@@ -2276,11 +2724,13 @@ class ShadowEngine {
     j.path.push(m.d16(L), m.d16(L + 2));
     j.seen = m.mem.slice(maskAt, maskAt + maskLen);
     if (this.fill) j.seenFill = this.fillBytes().slice();
+    j.seenProj = this.projBytes().slice();
     g.only = L;
     return j;
   }
 
   fillBytes() { const [a, n] = this.fill; return this.g.m.mem.subarray(a, a + n); }
+  projBytes() { const [a, n] = this.proj; return this.g.m.mem.subarray(a, a + n); }
 
   // Did the terrain or a fill pixel change since the last check?
   changed(j) {
@@ -2288,6 +2738,10 @@ class ShadowEngine {
     let ch = false;
     if (j.seenFill) {
       const now = this.fillBytes(), was = j.seenFill;
+      for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
+    }
+    {
+      const now = this.projBytes(), was = j.seenProj;
       for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
     }
     const was = j.seen, base = j.maskAt;
@@ -4853,6 +5307,9 @@ __m["src/emu/game.js"] = (() => {
 
 const { Machine, BOOT_MODULES } = __m["src/emu/machine.js"];
 const { SI, DI } = __m["src/emu/cpu.js"];
+const { parseLevel } = __m["src/data/level.js"];
+const { parseStyle, STYLE_NAMES } = __m["src/data/style.js"];
+const { decompress } = __m["src/data/gscm.js"];
 
 const DGROUP = 0x0080;
 const MENU = 0x741;            // L2.RKO: ColdStart's call into the front-end menu
@@ -4914,6 +5371,8 @@ class L2Game {
       lemmings: m.sym('Lemmings').off, released: m.sym('TotalReleased').off, total: m.sym('TotalLemmings').off,
       home: m.sym('TotalHome').off, inLevel: m.sym('TotalIn').off, map: m.sym('MAP').off, iconVals: m.sym('IconVals').off,
       iconsType: m.sym('IconsType').off, collIndex: m.sym('CollIndex').off,
+      objList: m.sym('ObjList').off, objListEnd: m.sym('pObjList').off,
+      teleporters: m.sym('TeleporterBase').off, nTeleporters: m.sym('nTeleporter').off,
     };
   }
 
@@ -5114,6 +5573,46 @@ class L2Game {
 
   render(out) { this.m.vga.render(out, SCREEN_W, SCREEN_H); }
 
+  // Entrances and teleporters, from the game's own object list (L2.RKO ObjList:
+  // records of [parts, size, type, type data...] at 0, 2, 4, 6.., then 8-byte
+  // parts from 16h, each starting with its level x, y). In level pixels.
+  //   entrances: { x, y, w, h, spawnX, spawnY }: the hatch's tile block and where lemmings appear
+  //   teleporters: { x, y, pair, partner }: CreateObjectList lists the first 10
+  //     teleporters in TeleporterBase, and the teleport trigger (PROCESS 6BEh)
+  //     sends a lemming from entry i to entry i^1. pair: 1 for entries 0/1, 2 for
+  //     2/3...; null when it goes nowhere (an 11th one, or the last of an odd count).
+  physicsObjects() {
+    const m = this.m, end = m.d16(this.sym.objListEnd), hatch = this.hatchSize();
+    const entrances = [], teleporters = [], table = [];
+    const n = Math.min(10, m.d16(this.sym.nTeleporters));
+    for (let i = 0; i < n; i++) table.push(m.d16(this.sym.teleporters + i * 2));
+    for (let p = this.sym.objList, k = 0; p < end && k < 256; k++) {
+      const size = m.d16(p + 2), type = m.d16(p + 4), x = m.d16(p + 0x16) << 16 >> 16, y = m.d16(p + 0x18) << 16 >> 16;
+      if (type === 2) entrances.push({ x, y, w: hatch.w, h: hatch.h, spawnX: x + m.d16(p + 6), spawnY: y + m.d16(p + 8) });
+      if (type === 14) {
+        const i = table.indexOf(p), j = i ^ 1;
+        teleporters.push({ p, x, y, pair: i >= 0 && j < table.length ? (i >> 1) + 1 : null });
+      }
+      if (size < 0x16) break;
+      p += size;
+    }
+    return { entrances, teleporters };
+  }
+  // The entrance hatch's size: its style's entrance object draws tile animation
+  // number <part's gfx>, a block of w x h 16x8 tiles. Read once per style.
+  hatchSize() {
+    const lf = this.m.getFile(`LEVELS/LEVEL${String(this.level).padStart(3, '0')}.DAT`);
+    if (this.hatchFor === lf) return this.hatch;      // (a pack or level file can put another level in the same slot)
+    this.hatchFor = lf; this.hatch = { w: 48, h: 24 };
+    try {
+      const style = STYLE_NAMES[parseLevel(decompress(lf)).mapStyle];
+      const st = (this.styleCache ??= {})[style] ??= parseStyle(decompress(this.m.getFile(`STYLES/${style.toUpperCase()}.DAT`)));
+      const ent = st.objects.find(o => o.typeName === 'Entrance'), a = ent && st.tileAnims[ent.comps[0]?.gfx];
+      if (a) this.hatch = { w: a.w * 16, h: a.h * 8 };
+    } catch (e) { console.warn('hatch size', e); }
+    return this.hatch;
+  }
+
   // "Clear physics" view (like NeoLemmix): the level area drawn from the game's
   // own collision data instead of its graphics. Each 16x8 map cell has two
   // words (GetCollision, L2.RKO 3688h):
@@ -5198,6 +5697,21 @@ class L2Game {
         if (px >= 0 && py >= 0 && px < W && py < VIEW_H) out[py * W + px] = rgb(255, 255, 255);
       }
     }
+    // entrance hatches: their own pixels from the normal picture (outside terrain),
+    // and a small arrow where the lemmings drop out
+    const objs = this.physicsObjects();
+    for (const e of objs.entrances) {
+      const x0 = e.x - scx - 48, y0 = e.y - scy - 16;
+      for (let y = Math.max(0, y0); y < Math.min(VIEW_H, y0 + e.h); y++)
+        for (let x = Math.max(0, x0); x < Math.min(W, x0 + e.w); x++)
+          if (!solid(x + scx + 48, y + scy + 16)) out[y * W + x] = orig[y * W + x];
+      const sx = e.spawnX - scx - 48, sy = e.spawnY - scy - 16;
+      for (let d = 0; d < 4; d++) for (let k = -3 + d; k <= 3 - d; k++) {
+        const qx = sx + k, qy = sy - 3 + d;
+        if (qx >= 0 && qy >= 0 && qx < W && qy < VIEW_H) out[qy * W + qx] = rgb(255, 255, 255);
+      }
+    }
+    this.physicsObjs = objs;
     // lemmings: their pixels from the normal picture (sprite colours 1-7, not inside terrain)
     const L = this.sym.lemmings;
     for (let i = 0; i < 60; i++) {
@@ -5346,7 +5860,8 @@ __m["src/emu/shadow.js"] = (() => {
 // Skill shadows (like NeoLemmix): while a skill is selected and the cursor is
 // over a lemming, show what that skill would do: the bridge a builder lays,
 // the tunnel a basher or miner digs, the hole a digger or bomber makes, the
-// glue or sand a pourer leaves, the path a jumper or climber takes, and so on.
+// glue or sand a pourer leaves, the path a jumper or climber takes, where a
+// bazooka's rocket or a mortar's shell blows a hole, and so on.
 //
 // L2Mix doesn't guess this. A sandbox copy of the emulated game starts from the
 // current frame, clicks where the player would click (so the game's own
@@ -5364,8 +5879,9 @@ const MAX_FRAMES = 2400;     // longest look-ahead (about 2¼ minutes of game ti
 const WALK_FRAMES = 100;     // a skill that doesn't change the action right away (climber,
                              // floater, bomber's fuse, ...): how long to follow the lemming
 const STILL_FRAMES = 40;     // standing still, doing the same thing this long (blocker...): done
-const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain and the game's
-                             // flying fill pixels (glue, sand, filler) stayed unchanged this long
+const SETTLE_FRAMES = 20;    // the lemming's work is over only once the terrain, the game's
+                             // flying fill pixels (glue, sand, filler) and its projectiles
+                             // (rockets, shells...) stayed unchanged this long
 const CHECK_EVERY = 2;       // frames between those checks
 
 // The look-ahead itself, on a sandbox game (L2Game.sandbox()).
@@ -5381,6 +5897,12 @@ class ShadowEngine {
       const f = m.sym('FillTable'), end = m.sym('SCROLLflags');
       this.fill = f.seg === end.seg && end.off > f.off && end.off - f.off < 0x1000 ? [f.seg * 16 + f.off, end.off - f.off] : null;
     } catch { this.fill = null; }
+    // PROCESS.RKO's table of things in flight (data 74h: 10 records of 20h bytes,
+    // [+1Ah] set while one is in use; cleared at a74h, taken at a5f5h): the
+    // bazooka's rocket, the mortar's shell, arrows, spears... A projectile can
+    // fly for a while after the lemming has gone back to walking, and only
+    // then hits the terrain, so while it moves the shadow isn't finished.
+    this.proj = [0x800 + P + 0x74, 10 * 0x20];    // (DGROUP is at segment 80h)
   }
 
   // snap: the game being played (L2Game.snapshot()); input: the player's cursor.
@@ -5405,11 +5927,13 @@ class ShadowEngine {
     j.path.push(m.d16(L), m.d16(L + 2));
     j.seen = m.mem.slice(maskAt, maskAt + maskLen);
     if (this.fill) j.seenFill = this.fillBytes().slice();
+    j.seenProj = this.projBytes().slice();
     g.only = L;
     return j;
   }
 
   fillBytes() { const [a, n] = this.fill; return this.g.m.mem.subarray(a, a + n); }
+  projBytes() { const [a, n] = this.proj; return this.g.m.mem.subarray(a, a + n); }
 
   // Did the terrain or a fill pixel change since the last check?
   changed(j) {
@@ -5417,6 +5941,10 @@ class ShadowEngine {
     let ch = false;
     if (j.seenFill) {
       const now = this.fillBytes(), was = j.seenFill;
+      for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
+    }
+    {
+      const now = this.projBytes(), was = j.seenProj;
       for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) { was.set(now); ch = true; break; }
     }
     const was = j.seen, base = j.maskAt;
@@ -5704,20 +6232,20 @@ const ICONS = {
 };
 
 const BUTTONS = [
-  { act: 'back10', tip: 'Back 1 second  [-]  (hold to rewind, like Backspace)' },
-  { act: 'back1', tip: 'Back 1 frame  [,]' },
-  { act: 'pause', tip: 'Pause  [Space]  (clicks and skill keys still work while paused)' },
-  { act: 'fwd1', tip: 'Forward 1 frame  [.]' },
-  { act: 'fwd10', tip: 'Forward 1 second  [=]' },
-  { act: 'ff', tip: 'Fast forward x4  [F]' },
-  { act: 'restart', tip: 'Restart, keeping the replay  [R]' },
-  { act: 'save', tip: 'Save replay  [Ctrl+S]' },
-  { act: 'load', tip: 'Load replay  [Ctrl+O]' },
-  { act: 'sound', tip: 'Sound on/off  [M]' },
-  { act: 'phys', tip: 'Clear physics view: terrain, steel and trigger areas  [C]' },
-  { act: 'shadow', tip: 'Skill shadows: point at a lemming with a skill selected to see what it would do  [S]' },
-  { act: 'help', tip: 'Controls  [H]' },
-  { act: 'menu', tip: 'Level select  [Esc]' },
+  { act: 'back10', tip: 'Back 1 second (hold to rewind)' },
+  { act: 'back1', tip: 'Back 1 frame' },
+  { act: 'pause', tip: 'Pause (clicks and skill keys still work while paused)' },
+  { act: 'fwd1', tip: 'Forward 1 frame' },
+  { act: 'fwd10', tip: 'Forward 1 second' },
+  { act: 'ff', tip: 'Fast forward x4' },
+  { act: 'restart', tip: 'Restart, keeping the replay' },
+  { act: 'save', tip: 'Save replay' },
+  { act: 'load', tip: 'Load replay' },
+  { act: 'sound', tip: 'Sound on/off' },
+  { act: 'phys', tip: 'Clear physics view: terrain, steel and trigger areas' },
+  { act: 'shadow', tip: 'Skill shadows: point at a lemming with a skill selected to see what it would do' },
+  { act: 'help', tip: 'Controls' },
+  { act: 'menu', tip: 'Level select' },
 ];
 const BW = 20, BH = 18, BY = PANEL_H - BH - 1;
 BUTTONS.forEach((b, i) => { b.x = 2 + i * (BW + 2); b.y = BY; b.w = BW; b.h = BH; });
@@ -5778,7 +6306,7 @@ class Panel {
   hit(x, y) { return BUTTONS.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || null; }
 }
 
-return { PANEL_W, PANEL_H, BUTTONS, Panel };
+return { PANEL_W, PANEL_H, FONT, BUTTONS, Panel };
 })();
 __m["src/emu/opl2.js"] = (() => {
 // A Yamaha YM3812 (OPL2 / AdLib) FM synthesizer, rendering at any sample rate.
@@ -6117,18 +6645,144 @@ class AudioOut {
 
 return { AudioOut };
 })();
+__m["src/ui/keys.js"] = (() => {
+// Rebindable controls. A binding is a key, by its physical position
+// (KeyboardEvent.code), with optional modifiers ("Ctrl+KeyS"), or a mouse
+// button: "Mouse3" (middle), "Mouse4" (back), "Mouse5" (forward). A modifier
+// key on its own ("ShiftLeft") is a key like any other. Held actions
+// (scrolling, direction select, rewind) only look at the key, not modifiers.
+// Changes are kept in localStorage; only actions that differ from the
+// defaults are stored, so new defaults in later versions still arrive.
+
+const ACTIONS = [
+  { id: 'scrollLeft', label: 'Scroll left', held: true, keys: ['ArrowLeft'] },
+  { id: 'scrollRight', label: 'Scroll right', held: true, keys: ['ArrowRight'] },
+  { id: 'scrollUp', label: 'Scroll up', held: true, keys: ['ArrowUp'] },
+  { id: 'scrollDown', label: 'Scroll down', held: true, keys: ['ArrowDown'] },
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ id: 'skill' + i, label: `Skill ${i} on the game’s panel`, keys: ['Digit' + i, 'Numpad' + i] })),
+  { id: 'dirLeft', label: 'Only pick left-facing lemmings (hold)', held: true, keys: ['KeyZ'] },
+  { id: 'dirRight', label: 'Only pick right-facing lemmings (hold)', held: true, keys: ['KeyX'] },
+  { id: 'pause', label: 'Pause', keys: ['Space', 'KeyP'] },
+  { id: 'back1', label: 'Step one frame back', keys: ['Comma'] },
+  { id: 'fwd1', label: 'Step one frame forward', keys: ['Period'] },
+  { id: 'back10', label: 'Skip one second back', keys: ['Minus'] },
+  { id: 'fwd10', label: 'Skip one second forward', keys: ['Equal'] },
+  { id: 'rewind', label: 'Rewind (hold)', held: true, keys: ['Backspace'] },
+  { id: 'ff', label: 'Fast forward ×4', keys: ['KeyF'] },
+  { id: 'restart', label: 'Restart, keeping the replay (an opened level file is read again)', keys: ['KeyR'] },
+  { id: 'shadow', label: 'Skill shadows on/off', keys: ['KeyS'] },
+  { id: 'phys', label: 'Clear physics view on/off', keys: ['KeyC'] },
+  { id: 'sound', label: 'Sound on/off', keys: ['KeyM'] },
+  { id: 'save', label: 'Save replay', keys: ['Ctrl+KeyS'] },
+  { id: 'load', label: 'Load replay', keys: ['Ctrl+KeyO'] },
+  { id: 'help', label: 'Controls (this window)', keys: ['KeyH', 'Slash'] },
+  { id: 'menu', label: 'Level select', keys: ['Escape'] },
+];
+const BY_ID = new Map(ACTIONS.map(a => [a.id, a]));
+const STORE = 'l2mix-keys';
+const MOD_CODES = /^(Control|Alt|Shift|Meta|OS)(Left|Right)$/;
+
+let bindings = {};          // id -> [binding]
+let lookup = new Map();     // binding -> id
+const listeners = new Set();
+
+function load() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { }
+  bindings = {};
+  for (const a of ACTIONS) bindings[a.id] = Array.isArray(saved[a.id]) ? saved[a.id].filter(b => typeof b === 'string') : [...a.keys];
+  reindex();
+}
+function reindex() {
+  lookup = new Map();
+  for (const a of ACTIONS) for (const b of bindings[a.id]) if (!lookup.has(b)) lookup.set(b, a.id);
+  for (const f of listeners) f();
+}
+function persist() {
+  const out = {};
+  for (const a of ACTIONS) if (JSON.stringify(bindings[a.id]) !== JSON.stringify(a.keys)) out[a.id] = bindings[a.id];
+  localStorage.setItem(STORE, JSON.stringify(out));
+  reindex();
+}
+load();
+
+const onBindingsChange = f => listeners.add(f);
+const bindingsOf = id => bindings[id] || [];
+
+// The binding a key press makes ("Ctrl+Shift+KeyS"); a modifier key alone is just its code.
+function comboOf(e) {
+  if (MOD_CODES.test(e.code)) return e.code;
+  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta'].filter(Boolean);
+  return [...mods, e.code].join('+');
+}
+const mouseBinding = button => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button] || null;
+const codeOf = b => b.split('+').pop();
+
+// The action a key press triggers. With Shift or Alt held (say, because one
+// is bound to something held) an unbound combination falls back to the bare
+// key; with Ctrl or Meta it doesn't, so the browser's own shortcuts still work.
+function actionFor(combo) {
+  if (lookup.has(combo)) return lookup.get(combo);
+  const parts = combo.split('+');
+  if (parts.some(p => p === 'Ctrl' || p === 'Meta')) return null;
+  return lookup.get(parts.pop()) ?? null;
+}
+// Is a held action's key down? `down`: the set of codes / mouse bindings currently pressed.
+const isHeld = (id, down) => bindingsOf(id).some(b => down.has(codeOf(b)));
+// Does releasing `code` end the held action `id`?
+const releases = (id, code) => bindingsOf(id).some(b => codeOf(b) === code);
+
+function addBinding(id, b) {
+  const a = BY_ID.get(id); if (!a) return;
+  if (a.held) b = codeOf(b);                     // held actions ignore modifiers
+  for (const k of Object.keys(bindings)) bindings[k] = bindings[k].filter(x => x !== b);   // one action per binding
+  bindings[id].push(b);
+  persist();
+}
+function removeBinding(id, b) { bindings[id] = bindingsOf(id).filter(x => x !== b); persist(); }
+function resetBindings() { localStorage.removeItem(STORE); load(); }
+
+// "Ctrl+KeyS" -> "Ctrl+S". Uses the keyboard's own layout where the browser tells it.
+let layout = null;
+navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; for (const f of listeners) f(); }).catch(() => { });
+const NAMES = {
+  Space: 'Space', Backspace: 'Backspace', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', CapsLock: 'Caps Lock',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Comma: ',', Period: '.', Minus: '-', Equal: '=',
+  Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backquote: '`',
+  ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl',
+  AltLeft: 'Left Alt', AltRight: 'Right Alt', MetaLeft: 'Left Meta', MetaRight: 'Right Meta',
+  Mouse3: 'Middle click', Mouse4: 'Mouse back', Mouse5: 'Mouse forward',
+  PageUp: 'Page Up', PageDown: 'Page Down', Home: 'Home', End: 'End', Insert: 'Insert', Delete: 'Delete',
+};
+function codeName(c) {
+  if (NAMES[c]) return NAMES[c];
+  const l = layout?.get(c);
+  if (l && l.trim()) return l.toUpperCase();
+  let m;
+  if ((m = /^Key(.)$/.exec(c)) || (m = /^Digit(.)$/.exec(c))) return m[1];
+  if ((m = /^Numpad(.+)$/.exec(c))) return 'Num ' + m[1];
+  return c;
+}
+const bindingName = b => { const p = b.split('+'); return [...p.slice(0, -1), codeName(p[p.length - 1])].join('+'); };
+const keysLabel = id => bindingsOf(id).map(bindingName).join(' / ');
+
+return { ACTIONS, onBindingsChange, bindingsOf, mouseBinding, isHeld, releases, bindingName, keysLabel, comboOf, actionFor, addBinding, removeBinding, resetBindings };
+})();
 __m["src/ui/app.js"] = (() => {
 // L2Mix browser front end: level browser + NeoLemmix-style controls around
 // the original Lemmings 2 game code running in L2Mix's built-in emulator.
 const { DataSet, TRIBES, PRACTICE_LEVELS, NEEDED_FILES, SOUND_FILES, filesSource, memorySource, levelFile } = __m["src/data/dataset.js"];
 const { packFromPicked, indexPack } = __m["src/data/packs.js"];
+const { parseLevel } = __m["src/data/level.js"];
+const { decompress } = __m["src/data/gscm.js"];
 const { STYLE_BG } = __m["src/data/style.js"];
 const { L2Game, FRAME_MS, SCREEN_W, SCREEN_H } = __m["src/emu/game.js"];
 const { EmuSession } = __m["src/emu/session.js"];
 const { ShadowSim, drawShadow } = __m["src/emu/shadow.js"];
 const { saveFiles, loadFiles, clearFiles, savePacks, loadPacks } = __m["src/ui/cache.js"];
-const { Panel, PANEL_W, PANEL_H } = __m["src/ui/panel.js"];
+const { Panel, PANEL_W, PANEL_H, FONT } = __m["src/ui/panel.js"];
 const { AudioOut } = __m["src/ui/audio.js"];
+const { ACTIONS, comboOf, mouseBinding, actionFor, isHeld, releases, bindingsOf, addBinding, removeBinding, resetBindings, bindingName, keysLabel, onBindingsChange } = __m["src/ui/keys.js"];
 
 const $ = s => document.querySelector(s);
 window.addEventListener('error', e => { const st = document.querySelector('#load-status'); if (st) st.textContent = 'Error: ' + e.message; });
@@ -6224,7 +6878,8 @@ async function start(source) {
   $('#sound-note').classList.toggle('hidden', hasSound);
   show('menu');
   const q = new URLSearchParams(location.search);
-  if (q.has('level')) {
+  if (q.has('file')) await openLevelSource(urlLevelSource(q.get('file')));   // tools/playtest.mjs
+  else if (q.has('level')) {
     await playLevel(+q.get('level'));
     // debug: ?advance=N runs N frames
     for (let i = 0; i < +(q.get('advance') || 0); i++) G.session.step(null);
@@ -6237,6 +6892,9 @@ $('#pick-files').addEventListener('change', e => { useFiles([...e.target.files])
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
+  // one level file dropped on the level list or the game: play it
+  const one = $('#screen-load').classList.contains('hidden') && droppedLevelFile(e.dataTransfer);
+  if (one) { openLevelSource(await one); return; }
   if (!$('#screen-load').classList.contains('hidden')) {
     const files = await filesFromDrop(e.dataTransfer);
     if (files.length) useFiles(files);
@@ -6329,6 +6987,7 @@ function buildTabs() {
 
 function buildMenu() {
   buildTabs();
+  showReplayPick();
   const pack = currentPack(), index = pack ? pack.index : data.levelIndex;
   const root = $('#tribes'); root.innerHTML = '';
   const groups = TRIBES.map(t => ({ title: t.name, style: t.style, levels: t.levels }));
@@ -6351,27 +7010,120 @@ function buildMenu() {
       li.innerHTML = `<span class="num">${k + 1}</span><span class="name"></span><span class="res ${medal}">${pr ? `${pr.saved}/${pr.total}` : ''}</span>`;
       li.querySelector('.name').textContent = e.name;
       li.title = `LEVEL${String(n).padStart(3, '0')}.DAT`;
-      li.addEventListener('click', () => playLevel(n, null, pack));
+      li.addEventListener('click', () => { const r = pendingReplay; pendingReplay = null; showReplayPick(); playLevel(n, r, pack); });
       ol.appendChild(li);
     });
     root.appendChild(div);
   }
 }
-$('#menu-load-replay').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = JSON.parse(await f.text());
-  e.target.value = '';
-  if (r.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played by the original-game engine.'); return; }
-  const pack = replayPack(r); if (pack === undefined) return;
-  await playLevel(r.level, r, pack);
-});
-// The level pack a replay was made in (null: the game's own levels), undefined if it isn't loaded.
-function replayPack(r) {
-  if (!r.pack) return null;
-  const p = packs.find(x => x.id === r.pack.id);
-  if (!p) alert(`This replay is for a level in the pack “${r.pack.name}”. Load that pack first (Load pack + above the level list).`);
-  return p;
+// Replays and levels are matched the NeoLemmix way: a replay plays on whatever
+// level you load it on, and you decide whether that's the right one. (A pack's
+// files change when someone fixes one level, so nothing ties a replay to an
+// exact copy of a pack.) From the level list, a replay opens the level it was
+// made on if one with the same number and name is loaded; otherwise you pick it.
+let pendingReplay = null;   // loaded from the level list, waiting for a level to be picked
+const normName = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const replayFrom = r => `“${r.levelName || 'level ' + r.level}”${r.pack ? ` (${r.pack.name})` : ''}`;
+async function readReplay(file) {
+  let r;
+  try { r = JSON.parse(await file.text()); } catch { alert('That file isn’t an L2Mix replay.'); return null; }
+  if (r?.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played by the original-game engine.'); return null; }
+  return r;
 }
+// The loaded level the replay names: { pack } (null: the game's own levels), or undefined.
+// Its own pack first, then a pack of the same name, the open tab, the game, any pack.
+function findReplayLevel(r) {
+  const byId = r.pack ? packs.filter(p => p.id === r.pack.id) : [];
+  const byName = r.pack ? packs.filter(p => p.name === r.pack.name) : [];
+  for (const p of new Set([...byId, ...byName, currentPack(), null, ...packs])) {
+    const e = (p ? p.index : data.levelIndex).find(x => x.n === r.level);
+    if (e && normName(e.name) === normName(r.levelName)) return { pack: p };
+  }
+}
+$('#menu-load-replay').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = await readReplay(f); if (!r) return;
+  const hit = findReplayLevel(r);
+  if (hit) { pendingReplay = null; await playLevel(r.level, r, hit.pack); }
+  else { pendingReplay = r; buildMenu(); }
+});
+function showReplayPick() {
+  const el = $('#replay-pick');
+  el.classList.toggle('hidden', !pendingReplay);
+  if (!pendingReplay) return;
+  el.textContent = `Couldn’t find ${replayFrom(pendingReplay)} among your levels. Click the level to play this replay on. `;
+  const b = document.createElement('button'); b.className = 'btn subtle'; b.textContent = 'Cancel';
+  b.addEventListener('click', () => { pendingReplay = null; showReplayPick(); });
+  el.appendChild(b);
+}
+
+// ---- a single level file, for playtesting a level that's being made: opened
+// with "Open level file…", dropped onto the page, or given as ?file=URL by
+// tools/playtest.mjs. It's played in place of the game's level in its tribe's
+// first slot (or its own slot, for a LEVELnnn.DAT). Restart (R) reads the file
+// again: if it changed, the level starts over in its new form, keeping the replay.
+// src: { name, read: async () => Uint8Array }
+function levelInfo(bytes, name) {
+  try {
+    const l = parseLevel(decompress(bytes), name);
+    const m = /LEVEL(\d{3})\.DAT$/i.exec(name);
+    return { n: m && +m[1] < TRIBES.length * 10 ? +m[1] : l.styleId < TRIBES.length ? l.styleId * 10 : 0, name: l.name };
+  } catch (e) { alert(`${name} isn’t a Lemmings 2 level file (${e.message}).`); return null; }
+}
+const singlePack = (src, bytes, info) => ({ id: 'file', name: src.name, single: src, bytes, levels: { [info.n]: bytes }, index: [{ n: info.n, name: info.name }] });
+async function openLevelSource(src, replay = null) {
+  let bytes;
+  try { bytes = await src.read(); } catch (e) { alert(`Couldn’t read ${src.name}: ${e.message}`); return false; }
+  const info = levelInfo(bytes, src.name); if (!info) return false;
+  pendingReplay = null; showReplayPick();
+  await playLevel(info.n, replay, singlePack(src, bytes, info));
+  return true;
+}
+const handleSource = h => ({ name: h.name, read: async () => new Uint8Array(await (await h.getFile()).arrayBuffer()) });
+const fileSource = f => ({ name: f.name, read: async () => new Uint8Array(await f.arrayBuffer()) });
+function urlLevelSource(url) {
+  return { name: decodeURIComponent(url.split(/[/\\]/).pop() || url), read: async () => {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    return new Uint8Array(await r.arrayBuffer());
+  } };
+}
+// A drop of exactly one .dat file: a promise of its source (a file handle where the
+// browser gives one, so it can be read again later), else null. Must run before any await.
+function droppedLevelFile(dt) {
+  const items = [...(dt.items || [])].filter(i => i.kind === 'file');
+  if (items.length !== 1) return null;
+  const f = items[0].getAsFile();
+  if (!f || !/\.dat$/i.test(f.name) || items[0].webkitGetAsEntry?.()?.isDirectory) return null;
+  const h = items[0].getAsFileSystemHandle?.();
+  return h ? h.then(x => x?.kind === 'file' ? handleSource(x) : fileSource(f), () => fileSource(f)) : Promise.resolve(fileSource(f));
+}
+$('#btn-open-level').addEventListener('click', async () => {
+  if (window.showOpenFilePicker) {
+    // a file handle can be read again after the file changes (Chrome, Edge)
+    let h;
+    try { [h] = await window.showOpenFilePicker({ types: [{ description: 'Lemmings 2 level', accept: { 'application/octet-stream': ['.dat'] } }] }); }
+    catch (e) { if (e.name !== 'AbortError') console.warn(e); return; }
+    openLevelSource(handleSource(h));
+  } else $('#open-level').click();
+});
+$('#open-level').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openLevelSource(fileSource(f)); });
+async function reloadSingle() {
+  const p = G.pack, s = G.session;
+  let bytes = null;
+  try { bytes = await p.single.read(); } catch (e) { console.warn('could not read the level file again', e); }
+  const same = bytes && bytes.length === p.bytes.length && bytes.every((v, i) => v === p.bytes[i]);
+  if (!bytes || same) {
+    s.seek(0); hideOverlay();
+    note(bytes ? 'LEVEL UNCHANGED' : 'FILE UNREADABLE');
+    return;
+  }
+  const info = levelInfo(bytes, p.single.name); if (!info) return;
+  await playLevel(info.n, s.toReplay(), singlePack(p.single, bytes, info));
+  note('RELOADED FROM DISK');
+}
+// a message on the control strip for a couple of seconds
+function note(text) { G.note = { text, until: performance.now() + 2500 }; }
 
 // ---------------------------------------------------------------- game
 const G = {
@@ -6384,7 +7136,8 @@ const G = {
   shadow: null,
 };
 // Direction select (NeoLemmix): hold Z to only pick left-facing lemmings, X for right-facing.
-const dirSelect = () => G.keys.has('KeyZ') && !G.keys.has('KeyX') ? -1 : G.keys.has('KeyX') && !G.keys.has('KeyZ') ? 1 : 0;
+const held = id => isHeld(id, G.keys);
+const dirSelect = () => held('dirLeft') && !held('dirRight') ? -1 : held('dirRight') && !held('dirLeft') ? 1 : 0;
 // Skill slots on the game's own panel (8 buttons, 32 px wide, along the bottom)
 const SKILL_SLOT = i => ({ x: 16 + 32 * i, y: 184 });
 
@@ -6434,8 +7187,7 @@ window.addEventListener('resize', () => { if (G.session) layout(); });
 
 // Input the game sees this frame: live mouse, or recorded input during replay.
 function scrollBits() {
-  const k = G.keys;
-  return (k.has('ArrowLeft') ? 1 : 0) | (k.has('ArrowRight') ? 2 : 0) | (k.has('ArrowUp') ? 4 : 0) | (k.has('ArrowDown') ? 8 : 0);
+  return (held('scrollLeft') ? 1 : 0) | (held('scrollRight') ? 2 : 0) | (held('scrollUp') ? 4 : 0) | (held('scrollDown') ? 8 : 0);
 }
 function liveInput() {
   const k = scrollBits();
@@ -6512,7 +7264,7 @@ function frame(now) {
 
   audio.frame(game.m, G.speed === 1 && !G.rewinding && !G.quiet);
   G.quiet = false;
-  if (G.physics) game.renderPhysics(G.buf); else game.render(G.buf);
+  if (G.physics) { game.renderPhysics(G.buf); drawTeleporterLabels(G.buf); } else game.render(G.buf);
   updateShadow();
   if (G.shadows) drawShadow(G.buf, game, G.shadow.shown, SCREEN_W);
   G.offCtx.putImageData(G.img, 0, 0);
@@ -6548,6 +7300,25 @@ function drawDirMark() {
   c.beginPath(); c.moveTo(x + d * 4 * k, y); c.lineTo(x - d * 2 * k, y - 3 * k); c.lineTo(x - d * 2 * k, y + 3 * k); c.closePath(); c.fill();
 }
 
+// Clear physics view: each teleporter gets a badge with its pair's number, so a
+// lemming entering one comes out of the other with the same number (both ways).
+// "?" marks one that goes nowhere (unpaired, or past the game's limit of 10).
+const PAIR_COLORS = [[255, 228, 64], [80, 228, 255], [255, 136, 224], [160, 255, 112], [255, 168, 72]];
+function drawTeleporterLabels(buf) {
+  const objs = game.physicsObjs; if (!objs) return;
+  const v = game.view, rgb = (r, g, b) => 0xff000000 | (b << 16) | (g << 8) | r;
+  const put = (x, y, c) => { if (x >= 0 && y >= 0 && x < SCREEN_W && y < v.viewH) buf[y * SCREEN_W + x] = c; };
+  for (const t of objs.teleporters) {
+    const ch = t.pair ? String(t.pair) : '?';
+    const col = t.pair ? rgb(...PAIR_COLORS[(t.pair - 1) % PAIR_COLORS.length]) : rgb(160, 160, 160);
+    const cx = t.x + 8 - v.dx, top = t.y + 2 - v.dy, x0 = cx - 4;
+    for (let y = -1; y < 10; y++) for (let x = -1; x < 8; x++)
+      put(x0 + x, top + y, y < 0 || y > 8 || x < 0 || x > 6 ? rgb(0, 0, 0) : col);
+    const g = FONT[ch];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r] & (16 >> c)) put(x0 + 1 + c, top + 1 + r, rgb(0, 0, 0));
+  }
+}
+
 // While paused the game doesn't run, so it can't draw its own cursor: show where clicks will go.
 function drawPausedCursor() {
   const c = G.ctx, k = G.scale, x = (G.mouse.x + .5) * k, y = (G.mouse.y + .5) * k;
@@ -6572,6 +7343,7 @@ function drawPanel() {
   else if (s.finished) status = 'LEVEL OVER';
   else if (G.paused) status = 'PAUSED';
   else if (G.speed > 1) status = 'FAST X4';
+  if (G.note && performance.now() < G.note.until && !G.rewinding) status = G.note.text;
   const d = dirSelect();
   if (d && !G.rewinding) status = (status ? status + '  ' : '') + (d < 0 ? '< LEFT ONLY' : 'RIGHT ONLY >');
   const replay = s.inReplay && !G.takeover;
@@ -6590,7 +7362,7 @@ function showResult() {
   const st = game.stats;
   const medal = medalFor(st.saved, st.total);
   const key = progKey(G.levelNum, G.pack), prev = progress[key];
-  if (!prev || st.saved > prev.saved) { progress[key] = { saved: st.saved, total: st.total }; saveProgress(); }
+  if (!G.pack?.single && (!prev || st.saved > prev.saved)) { progress[key] = { saved: st.saved, total: st.total }; saveProgress(); }
   const ov = $('#overlay');
   ov.innerHTML = `<div class="box"><h2>${st.saved ? 'Level complete' : 'No lemmings saved'}</h2>
     <div>You saved <b>${st.saved}</b> of ${st.total} lemmings.</div>
@@ -6625,7 +7397,7 @@ function act(a) {
     case 'fwd1': G.paused = true; stepOnce(false); break;
     case 'back10': s.seek(s.frame - sec); hideOverlayIfRewound(); break;
     case 'fwd10': for (let i = 0; i < sec; i++) stepOnce(false); break;
-    case 'restart': s.seek(0); hideOverlay(); break;
+    case 'restart': if (G.pack?.single) reloadSingle(); else { s.seek(0); hideOverlay(); } break;
     case 'save': saveReplay(); break;
     case 'load': $('#game-load-replay').click(); break;
     case 'help': $('#help').classList.toggle('hidden'); break;
@@ -6641,7 +7413,7 @@ const uiCv = $('#ui');
 const uiPos = e => { const r = uiCv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / G.scale), Math.floor((e.clientY - r.top) / G.scale)]; };
 uiCv.addEventListener('mousemove', e => {
   const b = G.panel.hit(...uiPos(e));
-  G.panel.hover = b?.act || null; uiCv.title = b?.tip || '';
+  G.panel.hover = b?.act || null; uiCv.title = b ? `${b.tip}${keysLabel(b.act) ? `  [${keysLabel(b.act)}]` : ''}` : '';
 });
 uiCv.addEventListener('mouseleave', () => { G.panel.hover = null; G.panel.pressed = null; });
 uiCv.addEventListener('mousedown', e => {
@@ -6660,20 +7432,21 @@ uiCv.addEventListener('contextmenu', e => e.preventDefault());
 
 function saveReplay() {
   const r = G.session.toReplay();
-  if (G.pack) r.pack = { id: G.pack.id, name: G.pack.name };
+  if (G.pack && !G.pack.single) r.pack = { id: G.pack.id, name: G.pack.name };
   const blob = new Blob([JSON.stringify(r)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${G.pack ? G.pack.name.replace(/[^\w\- ]+/g, '') + ' ' : ''}${String(G.levelNum).padStart(3, '0')} ${game.levelName.replace(/[^\w\- ]+/g, '')}.l2rp`;
+  a.download = `${G.pack && !G.pack.single ? G.pack.name.replace(/[^\w\- ]+/g, '') + ' ' : ''}${String(G.levelNum).padStart(3, '0')} ${game.levelName.replace(/[^\w\- ]+/g, '')}.l2rp`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#game-load-replay').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = JSON.parse(await f.text());
-  e.target.value = '';
-  if (r.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played.'); return; }
-  const pack = replayPack(r); if (pack === undefined) return;
-  if (r.level !== G.levelNum || pack !== G.pack) await playLevel(r.level, r, pack);
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = await readReplay(f); if (!r) return;
+  // it plays on this level; ask only when it names a different one
+  if (normName(r.levelName) !== normName(game.levelName) &&
+      !confirm(`This replay was made on ${replayFrom(r)}. Play it on this level (“${game.levelName}”) anyway?`)) return;
+  // the lemming count is part of the level's start, so a different one needs a restart
+  if ((r.lemmings || 60) !== game.lemmings) await playLevel(G.levelNum, r, G.pack);
   else { G.session.loadReplay(r); hideOverlay(); }
 });
 
@@ -6711,46 +7484,100 @@ view.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', e => { const bit = BTN[e.button]; if (bit) G.mouse.b &= ~bit; });
 
-window.addEventListener('keydown', e => {
-  if ($('#screen-game').classList.contains('hidden')) return;
-  if (e.target.tagName === 'INPUT') return;
-  const k = e.code;
-  if (e.ctrlKey && k === 'KeyS') { e.preventDefault(); act('save'); return; }
-  if (e.ctrlKey && k === 'KeyO') { e.preventDefault(); act('load'); return; }
-  if (/^(Digit|Numpad)[1-8]$/.test(k)) {
-    G.skillKey = +k.slice(-1);
-    if (G.session?.inReplay) G.takeover = true;
+// ---- keys and extra mouse buttons (rebindable, see keys.js). G.keys holds what's
+// pressed: key codes and "Mouse3".."Mouse5", for the held actions.
+function press(id, e) {
+  const s = G.session;
+  if (/^skill[1-8]$/.test(id)) {
+    G.skillKey = +id.slice(-1);
+    if (s?.inReplay) G.takeover = true;
     // paused: select it right away (without the level moving) so the selection shows
-    if (G.paused && !G.session.finished) { const p = SKILL_SLOT(G.skillKey - 1); G.skillKey = 0; pausedClick(p.x, p.y, 1); }
+    if (G.paused && !s.finished) { const p = SKILL_SLOT(G.skillKey - 1); G.skillKey = 0; pausedClick(p.x, p.y, 1); }
     return;
   }
-  if (k.startsWith('Arrow')) {
-    e.preventDefault(); G.keys.add(k);
-    if (G.session?.inReplay && !G.takeover) G.takeover = true;
+  if (id.startsWith('scroll')) { if (s?.inReplay && !G.takeover) G.takeover = true; return; }
+  if (id === 'dirLeft' || id === 'dirRight') return;      // held: read each frame
+  if (id === 'rewind') { G.rewinding = true; return; }
+  if (id === 'help') { $('#help').classList.toggle('hidden'); return; }
+  if (id === 'menu' && !$('#help').classList.contains('hidden')) { $('#help').classList.add('hidden'); return; }
+  if (e?.repeat && !['back1', 'fwd1', 'back10', 'fwd10'].includes(id)) return;
+  act(id);
+}
+function release(code) {
+  G.keys.delete(code);
+  if (G.rewinding && releases('rewind', code) && !held('rewind')) { G.rewinding = false; if (G.session) hideOverlayIfRewound(); }
+}
+const inGame = () => !$('#screen-game').classList.contains('hidden') && G.session;
+window.addEventListener('keydown', e => {
+  if (G.capture) {
+    // a modifier alone binds when it's let go; with another key it's part of the combination
+    e.preventDefault();
+    if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)$/.test(e.code)) G.captureMod = e.code;
+    else captureBinding(e.code === 'Escape' ? null : comboOf(e));
     return;
   }
-  switch (k) {
-    case 'Space': case 'KeyP': e.preventDefault(); act('pause'); break;
-    case 'KeyF': act('ff'); break;
-    case 'Comma': act('back1'); break;
-    case 'Period': act('fwd1'); break;
-    case 'Minus': act('back10'); break;
-    case 'Equal': act('fwd10'); break;
-    case 'Backspace': e.preventDefault(); G.rewinding = true; break;
-    case 'KeyR': act('restart'); break;
-    case 'KeyM': act('sound'); break;
-    case 'KeyC': act('phys'); break;
-    case 'KeyS': act('shadow'); break;
-    case 'KeyZ': case 'KeyX': G.keys.add(k); break;   // direction select (held)
-    case 'KeyH': case 'Slash': $('#help').classList.toggle('hidden'); break;
-    case 'Escape': if (!$('#help').classList.contains('hidden')) $('#help').classList.add('hidden'); else act('menu'); break;
-  }
+  if (e.target.tagName === 'INPUT') return;
+  const id = actionFor(comboOf(e));
+  if (!inGame()) { if (id === 'help' || e.code === 'Escape' && !$('#help').classList.contains('hidden')) { e.preventDefault(); press(id === 'help' ? 'help' : 'menu'); } return; }
+  G.keys.add(e.code);
+  if (!id) return;
+  e.preventDefault();
+  press(id, e);
 });
 window.addEventListener('keyup', e => {
-  G.keys.delete(e.code);
-  if (e.code === 'Backspace') { G.rewinding = false; if (G.session) hideOverlayIfRewound(); }
+  if (G.capture && G.captureMod === e.code) captureBinding(e.code);
+  release(e.code);
 });
 window.addEventListener('blur', () => { G.rewinding = false; G.mouse.b = 0; G.keys.clear(); });
+// middle / back / forward buttons, when bound (left and right go to the game)
+window.addEventListener('mousedown', e => {
+  const b = mouseBinding(e.button); if (!b) return;
+  if (G.capture) { e.preventDefault(); captureBinding(b); return; }
+  const id = actionFor(b);
+  if (!id || !inGame()) return;
+  e.preventDefault();
+  G.keys.add(b); press(id);
+}, true);
+window.addEventListener('mouseup', e => {
+  const b = mouseBinding(e.button); if (!b) return;
+  if (actionFor(b) && inGame()) e.preventDefault();      // the back / forward buttons would leave the page
+  release(b);
+}, true);
+window.addEventListener('auxclick', e => { if (mouseBinding(e.button) && actionFor(mouseBinding(e.button))) e.preventDefault(); });
+
+// ---- the controls window: what each key does, and rebinding them
+function buildHelp() {
+  const tb = $('#help-keys'); tb.innerHTML = '';
+  for (const a of ACTIONS) {
+    const tr = document.createElement('tr');
+    const keys = document.createElement('td'), what = document.createElement('td');
+    what.textContent = a.label;
+    for (const b of bindingsOf(a.id)) {
+      const chip = document.createElement('span'); chip.className = 'key';
+      chip.textContent = bindingName(b);
+      const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove this key';
+      x.addEventListener('click', () => removeBinding(a.id, b));
+      chip.appendChild(x); keys.appendChild(chip);
+    }
+    const add = document.createElement('button'); add.className = 'key-add';
+    const capturing = G.capture === a.id;
+    add.textContent = capturing ? 'press a key…' : '+';
+    add.title = capturing ? 'Press a key or the middle / back / forward mouse button. Esc cancels.' : 'Add a key';
+    add.classList.toggle('capturing', capturing);
+    add.addEventListener('click', e => { e.stopPropagation(); G.capture = capturing ? null : a.id; G.captureMod = null; buildHelp(); });
+    keys.appendChild(add);
+    tr.append(keys, what); tb.appendChild(tr);
+  }
+}
+function captureBinding(b) {
+  const id = G.capture; G.capture = null; G.captureMod = null;
+  if (b) addBinding(id, b); else buildHelp();
+}
+onBindingsChange(buildHelp);
+$('#help-reset').addEventListener('click', () => { if (confirm('Put all keys back to the defaults?')) resetBindings(); });
+$('#help-close').addEventListener('click', () => { G.capture = null; $('#help').classList.add('hidden'); });
+$('#btn-controls').addEventListener('click', () => $('#help').classList.toggle('hidden'));
+buildHelp();
 
 // browsers only start audio after a click or key press
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (game && hasSound) audio.ensure(game.m); }, true);

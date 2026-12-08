@@ -15,6 +15,9 @@ No game files ship with L2Mix; it reads **your** copy.
 
 ## Running it
 
+Play it online at **https://ykg123.github.io/L2Mix/**, or download `L2Mix.html` and open it from
+disk: it's a single self-contained file. Either way the game files never leave your computer.
+
 Open **`L2Mix.html`** (in this folder) in Chrome, Edge or Firefox. Click
 **Choose Lemmings 2 folder…** and pick the folder that contains `L2.RKO`, `VLEMMS.DAT`, `STYLES`
 and `LEVELS` (here: `../Lemm2`). The files are kept in the browser's storage, so you only do
@@ -28,7 +31,8 @@ python3 -m http.server 8765
 # open http://localhost:8765/L2Mix/dev.html
 ```
 
-After changing anything in `src/`, rebuild `L2Mix.html` with `node tools/build.mjs`.
+After changing anything in `src/`, rebuild `L2Mix.html` with `node tools/build.mjs`. Every push to
+`main` rebuilds it and publishes it on GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Custom level packs
 
@@ -37,8 +41,33 @@ replacement `LEVELS` folders: `LEVEL000.DAT` to `LEVEL119.DAT`, in the game's tr
 **Load pack +** above the level list and pick the pack's `.zip` (or its `LEVELnnn.DAT` files), or drop
 a zip or folder onto the level list. Each pack gets its own tab next to **Base game**. The files
 don't carry a name, so the tab is named after the zip or folder. ✎ renames it and × removes it.
-Packs are kept in the browser like the game files. Results are recorded per pack, and replays
-remember which pack they belong to.
+Packs are kept in the browser like the game files. Results are recorded per pack.
+
+Replays work like NeoLemmix's: a replay plays on whatever level you load it on, and the matching
+is up to you, so a replay still works after someone fixes a different level of the pack (or this
+one, if the fix doesn't change the route). **Load replay…** on the level list opens the level it was
+made on when you have a level with the same number and name; otherwise it asks you to click the
+level to play it on. Ctrl+O during a level plays the replay on that level, after asking if the
+replay names a different one.
+
+## Playtesting a level
+
+To try a level you're making (with a Lemmings 2 level editor, say), you don't need a pack:
+
+- **Open level file…** on the level list, or drop one `.DAT` file onto the level list or the game.
+- From the command line, or as an editor's "test" command:
+  `node tools/playtest.mjs path/to/level.dat [--game path/to/Lemm2]`. It serves L2Mix on
+  `http://127.0.0.1:8642/` and opens the level in your browser. Running it again while it's
+  still running opens the new level in that server.
+
+Restart (**R**) reads the file again. If it changed, the level starts over in its new form and
+keeps your replay, so: save in the editor, press R, and try again. (For a file you opened or
+dropped, re-reading works in Chrome and Edge. Other browsers may not let a page read a file again:
+if R says LEVEL UNCHANGED or FILE UNREADABLE there, open the file again.) The level plays in its tribe's first slot, or in its own slot if it's named `LEVELnnn.DAT`.
+Results for these levels aren't recorded.
+
+The command-line server is a separate address from `L2Mix.html` on disk, so the browser asks for
+the Lemmings 2 folder once more there, unless you pass `--game`.
 
 ## Controls
 
@@ -63,8 +92,14 @@ control strip (frame counter, rewind, step, pause, fast forward, restart, replay
 | S | Skill shadows on/off (below) |
 | Z / X (hold) | Direction select: only pick left-facing (Z) / right-facing (X) lemmings |
 | Ctrl+S / Ctrl+O | Save / load replay (`.l2rp`) |
-| H | Help |
+| H | Controls |
 | Esc | Level select |
+
+These are the defaults. Every key can be changed in **Controls** (H, or the button on the level
+list): + adds a key, × removes one. Any key works, with or without Ctrl/Alt/Shift, and so do a
+modifier on its own (say Left Shift for direction select) and the middle, back and forward mouse
+buttons. A key does one thing, so giving it to another action moves it. The bindings are kept in
+the browser.
 
 A game frame is one pass of the original main loop: 4 VGA refreshes, about 17.5 per second.
 The emulation is fully deterministic, so a replay is just the recorded mouse input per frame.
@@ -108,9 +143,10 @@ src/emu/session.js  input recording, snapshots, rewind, replays
 src/emu/shadow.js   skill shadows (look-ahead in a sandbox copy of the game)
 src/emu/shadow-worker.js  runs that look-ahead in a Web Worker
 src/data/           decoders for the level list (level names, styles)
-src/ui/             browser front end (panel.js: the pixel-art control strip)
+src/ui/             browser front end (panel.js: the pixel-art control strip, keys.js: key bindings)
 tools/              build.mjs (bundles L2Mix.html), emu.mjs / emu-smoke.mjs (headless runs),
-                    browser-test.mjs (Chromium smoke test), re/ (disassembly helpers)
+                    browser-test.mjs (Chromium smoke test), playtest.mjs (play one level
+                    file from the command line), re/ (disassembly helpers)
 ```
 
 The `.RKO` format (symbols, exports, a shared data segment, data and code relocations) was worked
@@ -132,8 +168,11 @@ Nothing is guessed. A second copy of the emulated game starts from the current
 frame, clicks where you are pointing (so the game's own code chooses the lemming
 and decides whether it accepts the skill), and runs the game logic ahead with
 every other lemming frozen, until the lemming is back to walking and whatever it
-made has stopped moving: the terrain stays unchanged and the game's flying fill
-pixels (glue, sand, filler) have all landed. A long dig is followed to its end
+made has stopped moving: the terrain stays unchanged, the game's flying fill
+pixels (glue, sand, filler) have all landed, and its projectiles (a bazooka's
+rocket, a mortar's shell, ...) have hit something, however far they fly.
+Other lemmings are frozen, but a projectile someone else already fired keeps
+flying, so a hole it makes shows up in the shadow too. A long dig is followed to its end
 (the limit is about 2¼ minutes of game time). The shadow is the difference that
 one lemming makes. If the click wouldn't give the skill to anyone, there is no
 shadow. The look-ahead runs in a Web Worker (`src/emu/shadow-worker.js`), so it
@@ -168,6 +207,15 @@ emulated game's memory, not guessed from the graphics:
   the tribe's own trap death)
 - a ring marks one-pixel triggers, with the pixel itself in white (L2's exits
   and the Outdoor frog are single pixels)
+- entrance hatches as they look in the game, with a white arrow where the
+  lemmings drop out
+- teleporters get a numbered badge: a lemming entering one comes out of the
+  other one with the same number, in both directions. The game pairs them by
+  level order: the 1st and 2nd teleporter in the level, the 3rd and 4th, and so
+  on, up to 10. "?" marks one without a partner, so level makers can see a
+  broken pairing at a glance: an 11th or later teleporter does nothing, and the
+  last of an odd number sends lemmings to whatever the game's table holds after
+  it (nothing sensible).
 
 Triggers fire when a lemming's foot point (its x, y) is inside them. The
 setting is remembered between visits.

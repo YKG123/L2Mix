@@ -2,13 +2,16 @@
 // the original Lemmings 2 game code running in L2Mix's built-in emulator.
 import { DataSet, TRIBES, PRACTICE_LEVELS, NEEDED_FILES, SOUND_FILES, filesSource, memorySource, levelFile } from '../data/dataset.js';
 import { packFromPicked, indexPack } from '../data/packs.js';
+import { parseLevel } from '../data/level.js';
+import { decompress } from '../data/gscm.js';
 import { STYLE_BG } from '../data/style.js';
 import { L2Game, FRAME_MS, SCREEN_W, SCREEN_H } from '../emu/game.js';
 import { EmuSession } from '../emu/session.js';
 import { ShadowSim, drawShadow } from '../emu/shadow.js';
 import { saveFiles, loadFiles, clearFiles, savePacks, loadPacks } from './cache.js';
-import { Panel, PANEL_W, PANEL_H } from './panel.js';
+import { Panel, PANEL_W, PANEL_H, FONT } from './panel.js';
 import { AudioOut } from './audio.js';
+import { ACTIONS, comboOf, mouseBinding, actionFor, isHeld, releases, bindingsOf, addBinding, removeBinding, resetBindings, bindingName, keysLabel, onBindingsChange } from './keys.js';
 
 const $ = s => document.querySelector(s);
 window.addEventListener('error', e => { const st = document.querySelector('#load-status'); if (st) st.textContent = 'Error: ' + e.message; });
@@ -104,7 +107,8 @@ async function start(source) {
   $('#sound-note').classList.toggle('hidden', hasSound);
   show('menu');
   const q = new URLSearchParams(location.search);
-  if (q.has('level')) {
+  if (q.has('file')) await openLevelSource(urlLevelSource(q.get('file')));   // tools/playtest.mjs
+  else if (q.has('level')) {
     await playLevel(+q.get('level'));
     // debug: ?advance=N runs N frames
     for (let i = 0; i < +(q.get('advance') || 0); i++) G.session.step(null);
@@ -117,6 +121,9 @@ $('#pick-files').addEventListener('change', e => { useFiles([...e.target.files])
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
+  // one level file dropped on the level list or the game: play it
+  const one = $('#screen-load').classList.contains('hidden') && droppedLevelFile(e.dataTransfer);
+  if (one) { openLevelSource(await one); return; }
   if (!$('#screen-load').classList.contains('hidden')) {
     const files = await filesFromDrop(e.dataTransfer);
     if (files.length) useFiles(files);
@@ -209,6 +216,7 @@ function buildTabs() {
 
 function buildMenu() {
   buildTabs();
+  showReplayPick();
   const pack = currentPack(), index = pack ? pack.index : data.levelIndex;
   const root = $('#tribes'); root.innerHTML = '';
   const groups = TRIBES.map(t => ({ title: t.name, style: t.style, levels: t.levels }));
@@ -231,27 +239,120 @@ function buildMenu() {
       li.innerHTML = `<span class="num">${k + 1}</span><span class="name"></span><span class="res ${medal}">${pr ? `${pr.saved}/${pr.total}` : ''}</span>`;
       li.querySelector('.name').textContent = e.name;
       li.title = `LEVEL${String(n).padStart(3, '0')}.DAT`;
-      li.addEventListener('click', () => playLevel(n, null, pack));
+      li.addEventListener('click', () => { const r = pendingReplay; pendingReplay = null; showReplayPick(); playLevel(n, r, pack); });
       ol.appendChild(li);
     });
     root.appendChild(div);
   }
 }
-$('#menu-load-replay').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = JSON.parse(await f.text());
-  e.target.value = '';
-  if (r.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played by the original-game engine.'); return; }
-  const pack = replayPack(r); if (pack === undefined) return;
-  await playLevel(r.level, r, pack);
-});
-// The level pack a replay was made in (null: the game's own levels), undefined if it isn't loaded.
-function replayPack(r) {
-  if (!r.pack) return null;
-  const p = packs.find(x => x.id === r.pack.id);
-  if (!p) alert(`This replay is for a level in the pack “${r.pack.name}”. Load that pack first (Load pack + above the level list).`);
-  return p;
+// Replays and levels are matched the NeoLemmix way: a replay plays on whatever
+// level you load it on, and you decide whether that's the right one. (A pack's
+// files change when someone fixes one level, so nothing ties a replay to an
+// exact copy of a pack.) From the level list, a replay opens the level it was
+// made on if one with the same number and name is loaded; otherwise you pick it.
+let pendingReplay = null;   // loaded from the level list, waiting for a level to be picked
+const normName = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const replayFrom = r => `“${r.levelName || 'level ' + r.level}”${r.pack ? ` (${r.pack.name})` : ''}`;
+async function readReplay(file) {
+  let r;
+  try { r = JSON.parse(await file.text()); } catch { alert('That file isn’t an L2Mix replay.'); return null; }
+  if (r?.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played by the original-game engine.'); return null; }
+  return r;
 }
+// The loaded level the replay names: { pack } (null: the game's own levels), or undefined.
+// Its own pack first, then a pack of the same name, the open tab, the game, any pack.
+function findReplayLevel(r) {
+  const byId = r.pack ? packs.filter(p => p.id === r.pack.id) : [];
+  const byName = r.pack ? packs.filter(p => p.name === r.pack.name) : [];
+  for (const p of new Set([...byId, ...byName, currentPack(), null, ...packs])) {
+    const e = (p ? p.index : data.levelIndex).find(x => x.n === r.level);
+    if (e && normName(e.name) === normName(r.levelName)) return { pack: p };
+  }
+}
+$('#menu-load-replay').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = await readReplay(f); if (!r) return;
+  const hit = findReplayLevel(r);
+  if (hit) { pendingReplay = null; await playLevel(r.level, r, hit.pack); }
+  else { pendingReplay = r; buildMenu(); }
+});
+function showReplayPick() {
+  const el = $('#replay-pick');
+  el.classList.toggle('hidden', !pendingReplay);
+  if (!pendingReplay) return;
+  el.textContent = `Couldn’t find ${replayFrom(pendingReplay)} among your levels. Click the level to play this replay on. `;
+  const b = document.createElement('button'); b.className = 'btn subtle'; b.textContent = 'Cancel';
+  b.addEventListener('click', () => { pendingReplay = null; showReplayPick(); });
+  el.appendChild(b);
+}
+
+// ---- a single level file, for playtesting a level that's being made: opened
+// with "Open level file…", dropped onto the page, or given as ?file=URL by
+// tools/playtest.mjs. It's played in place of the game's level in its tribe's
+// first slot (or its own slot, for a LEVELnnn.DAT). Restart (R) reads the file
+// again: if it changed, the level starts over in its new form, keeping the replay.
+// src: { name, read: async () => Uint8Array }
+function levelInfo(bytes, name) {
+  try {
+    const l = parseLevel(decompress(bytes), name);
+    const m = /LEVEL(\d{3})\.DAT$/i.exec(name);
+    return { n: m && +m[1] < TRIBES.length * 10 ? +m[1] : l.styleId < TRIBES.length ? l.styleId * 10 : 0, name: l.name };
+  } catch (e) { alert(`${name} isn’t a Lemmings 2 level file (${e.message}).`); return null; }
+}
+const singlePack = (src, bytes, info) => ({ id: 'file', name: src.name, single: src, bytes, levels: { [info.n]: bytes }, index: [{ n: info.n, name: info.name }] });
+async function openLevelSource(src, replay = null) {
+  let bytes;
+  try { bytes = await src.read(); } catch (e) { alert(`Couldn’t read ${src.name}: ${e.message}`); return false; }
+  const info = levelInfo(bytes, src.name); if (!info) return false;
+  pendingReplay = null; showReplayPick();
+  await playLevel(info.n, replay, singlePack(src, bytes, info));
+  return true;
+}
+const handleSource = h => ({ name: h.name, read: async () => new Uint8Array(await (await h.getFile()).arrayBuffer()) });
+const fileSource = f => ({ name: f.name, read: async () => new Uint8Array(await f.arrayBuffer()) });
+function urlLevelSource(url) {
+  return { name: decodeURIComponent(url.split(/[/\\]/).pop() || url), read: async () => {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    return new Uint8Array(await r.arrayBuffer());
+  } };
+}
+// A drop of exactly one .dat file: a promise of its source (a file handle where the
+// browser gives one, so it can be read again later), else null. Must run before any await.
+function droppedLevelFile(dt) {
+  const items = [...(dt.items || [])].filter(i => i.kind === 'file');
+  if (items.length !== 1) return null;
+  const f = items[0].getAsFile();
+  if (!f || !/\.dat$/i.test(f.name) || items[0].webkitGetAsEntry?.()?.isDirectory) return null;
+  const h = items[0].getAsFileSystemHandle?.();
+  return h ? h.then(x => x?.kind === 'file' ? handleSource(x) : fileSource(f), () => fileSource(f)) : Promise.resolve(fileSource(f));
+}
+$('#btn-open-level').addEventListener('click', async () => {
+  if (window.showOpenFilePicker) {
+    // a file handle can be read again after the file changes (Chrome, Edge)
+    let h;
+    try { [h] = await window.showOpenFilePicker({ types: [{ description: 'Lemmings 2 level', accept: { 'application/octet-stream': ['.dat'] } }] }); }
+    catch (e) { if (e.name !== 'AbortError') console.warn(e); return; }
+    openLevelSource(handleSource(h));
+  } else $('#open-level').click();
+});
+$('#open-level').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openLevelSource(fileSource(f)); });
+async function reloadSingle() {
+  const p = G.pack, s = G.session;
+  let bytes = null;
+  try { bytes = await p.single.read(); } catch (e) { console.warn('could not read the level file again', e); }
+  const same = bytes && bytes.length === p.bytes.length && bytes.every((v, i) => v === p.bytes[i]);
+  if (!bytes || same) {
+    s.seek(0); hideOverlay();
+    note(bytes ? 'LEVEL UNCHANGED' : 'FILE UNREADABLE');
+    return;
+  }
+  const info = levelInfo(bytes, p.single.name); if (!info) return;
+  await playLevel(info.n, s.toReplay(), singlePack(p.single, bytes, info));
+  note('RELOADED FROM DISK');
+}
+// a message on the control strip for a couple of seconds
+function note(text) { G.note = { text, until: performance.now() + 2500 }; }
 
 // ---------------------------------------------------------------- game
 const G = {
@@ -264,7 +365,8 @@ const G = {
   shadow: null,
 };
 // Direction select (NeoLemmix): hold Z to only pick left-facing lemmings, X for right-facing.
-const dirSelect = () => G.keys.has('KeyZ') && !G.keys.has('KeyX') ? -1 : G.keys.has('KeyX') && !G.keys.has('KeyZ') ? 1 : 0;
+const held = id => isHeld(id, G.keys);
+const dirSelect = () => held('dirLeft') && !held('dirRight') ? -1 : held('dirRight') && !held('dirLeft') ? 1 : 0;
 // Skill slots on the game's own panel (8 buttons, 32 px wide, along the bottom)
 const SKILL_SLOT = i => ({ x: 16 + 32 * i, y: 184 });
 
@@ -314,8 +416,7 @@ window.addEventListener('resize', () => { if (G.session) layout(); });
 
 // Input the game sees this frame: live mouse, or recorded input during replay.
 function scrollBits() {
-  const k = G.keys;
-  return (k.has('ArrowLeft') ? 1 : 0) | (k.has('ArrowRight') ? 2 : 0) | (k.has('ArrowUp') ? 4 : 0) | (k.has('ArrowDown') ? 8 : 0);
+  return (held('scrollLeft') ? 1 : 0) | (held('scrollRight') ? 2 : 0) | (held('scrollUp') ? 4 : 0) | (held('scrollDown') ? 8 : 0);
 }
 function liveInput() {
   const k = scrollBits();
@@ -392,7 +493,7 @@ function frame(now) {
 
   audio.frame(game.m, G.speed === 1 && !G.rewinding && !G.quiet);
   G.quiet = false;
-  if (G.physics) game.renderPhysics(G.buf); else game.render(G.buf);
+  if (G.physics) { game.renderPhysics(G.buf); drawTeleporterLabels(G.buf); } else game.render(G.buf);
   updateShadow();
   if (G.shadows) drawShadow(G.buf, game, G.shadow.shown, SCREEN_W);
   G.offCtx.putImageData(G.img, 0, 0);
@@ -428,6 +529,25 @@ function drawDirMark() {
   c.beginPath(); c.moveTo(x + d * 4 * k, y); c.lineTo(x - d * 2 * k, y - 3 * k); c.lineTo(x - d * 2 * k, y + 3 * k); c.closePath(); c.fill();
 }
 
+// Clear physics view: each teleporter gets a badge with its pair's number, so a
+// lemming entering one comes out of the other with the same number (both ways).
+// "?" marks one that goes nowhere (unpaired, or past the game's limit of 10).
+const PAIR_COLORS = [[255, 228, 64], [80, 228, 255], [255, 136, 224], [160, 255, 112], [255, 168, 72]];
+function drawTeleporterLabels(buf) {
+  const objs = game.physicsObjs; if (!objs) return;
+  const v = game.view, rgb = (r, g, b) => 0xff000000 | (b << 16) | (g << 8) | r;
+  const put = (x, y, c) => { if (x >= 0 && y >= 0 && x < SCREEN_W && y < v.viewH) buf[y * SCREEN_W + x] = c; };
+  for (const t of objs.teleporters) {
+    const ch = t.pair ? String(t.pair) : '?';
+    const col = t.pair ? rgb(...PAIR_COLORS[(t.pair - 1) % PAIR_COLORS.length]) : rgb(160, 160, 160);
+    const cx = t.x + 8 - v.dx, top = t.y + 2 - v.dy, x0 = cx - 4;
+    for (let y = -1; y < 10; y++) for (let x = -1; x < 8; x++)
+      put(x0 + x, top + y, y < 0 || y > 8 || x < 0 || x > 6 ? rgb(0, 0, 0) : col);
+    const g = FONT[ch];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r] & (16 >> c)) put(x0 + 1 + c, top + 1 + r, rgb(0, 0, 0));
+  }
+}
+
 // While paused the game doesn't run, so it can't draw its own cursor: show where clicks will go.
 function drawPausedCursor() {
   const c = G.ctx, k = G.scale, x = (G.mouse.x + .5) * k, y = (G.mouse.y + .5) * k;
@@ -452,6 +572,7 @@ function drawPanel() {
   else if (s.finished) status = 'LEVEL OVER';
   else if (G.paused) status = 'PAUSED';
   else if (G.speed > 1) status = 'FAST X4';
+  if (G.note && performance.now() < G.note.until && !G.rewinding) status = G.note.text;
   const d = dirSelect();
   if (d && !G.rewinding) status = (status ? status + '  ' : '') + (d < 0 ? '< LEFT ONLY' : 'RIGHT ONLY >');
   const replay = s.inReplay && !G.takeover;
@@ -470,7 +591,7 @@ function showResult() {
   const st = game.stats;
   const medal = medalFor(st.saved, st.total);
   const key = progKey(G.levelNum, G.pack), prev = progress[key];
-  if (!prev || st.saved > prev.saved) { progress[key] = { saved: st.saved, total: st.total }; saveProgress(); }
+  if (!G.pack?.single && (!prev || st.saved > prev.saved)) { progress[key] = { saved: st.saved, total: st.total }; saveProgress(); }
   const ov = $('#overlay');
   ov.innerHTML = `<div class="box"><h2>${st.saved ? 'Level complete' : 'No lemmings saved'}</h2>
     <div>You saved <b>${st.saved}</b> of ${st.total} lemmings.</div>
@@ -505,7 +626,7 @@ function act(a) {
     case 'fwd1': G.paused = true; stepOnce(false); break;
     case 'back10': s.seek(s.frame - sec); hideOverlayIfRewound(); break;
     case 'fwd10': for (let i = 0; i < sec; i++) stepOnce(false); break;
-    case 'restart': s.seek(0); hideOverlay(); break;
+    case 'restart': if (G.pack?.single) reloadSingle(); else { s.seek(0); hideOverlay(); } break;
     case 'save': saveReplay(); break;
     case 'load': $('#game-load-replay').click(); break;
     case 'help': $('#help').classList.toggle('hidden'); break;
@@ -521,7 +642,7 @@ const uiCv = $('#ui');
 const uiPos = e => { const r = uiCv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / G.scale), Math.floor((e.clientY - r.top) / G.scale)]; };
 uiCv.addEventListener('mousemove', e => {
   const b = G.panel.hit(...uiPos(e));
-  G.panel.hover = b?.act || null; uiCv.title = b?.tip || '';
+  G.panel.hover = b?.act || null; uiCv.title = b ? `${b.tip}${keysLabel(b.act) ? `  [${keysLabel(b.act)}]` : ''}` : '';
 });
 uiCv.addEventListener('mouseleave', () => { G.panel.hover = null; G.panel.pressed = null; });
 uiCv.addEventListener('mousedown', e => {
@@ -540,20 +661,21 @@ uiCv.addEventListener('contextmenu', e => e.preventDefault());
 
 function saveReplay() {
   const r = G.session.toReplay();
-  if (G.pack) r.pack = { id: G.pack.id, name: G.pack.name };
+  if (G.pack && !G.pack.single) r.pack = { id: G.pack.id, name: G.pack.name };
   const blob = new Blob([JSON.stringify(r)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${G.pack ? G.pack.name.replace(/[^\w\- ]+/g, '') + ' ' : ''}${String(G.levelNum).padStart(3, '0')} ${game.levelName.replace(/[^\w\- ]+/g, '')}.l2rp`;
+  a.download = `${G.pack && !G.pack.single ? G.pack.name.replace(/[^\w\- ]+/g, '') + ' ' : ''}${String(G.levelNum).padStart(3, '0')} ${game.levelName.replace(/[^\w\- ]+/g, '')}.l2rp`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#game-load-replay').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = JSON.parse(await f.text());
-  e.target.value = '';
-  if (r.format !== 'L2Mix-emu-replay') { alert('That replay was made by an older L2Mix version and can’t be played.'); return; }
-  const pack = replayPack(r); if (pack === undefined) return;
-  if (r.level !== G.levelNum || pack !== G.pack) await playLevel(r.level, r, pack);
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = await readReplay(f); if (!r) return;
+  // it plays on this level; ask only when it names a different one
+  if (normName(r.levelName) !== normName(game.levelName) &&
+      !confirm(`This replay was made on ${replayFrom(r)}. Play it on this level (“${game.levelName}”) anyway?`)) return;
+  // the lemming count is part of the level's start, so a different one needs a restart
+  if ((r.lemmings || 60) !== game.lemmings) await playLevel(G.levelNum, r, G.pack);
   else { G.session.loadReplay(r); hideOverlay(); }
 });
 
@@ -591,46 +713,100 @@ view.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', e => { const bit = BTN[e.button]; if (bit) G.mouse.b &= ~bit; });
 
-window.addEventListener('keydown', e => {
-  if ($('#screen-game').classList.contains('hidden')) return;
-  if (e.target.tagName === 'INPUT') return;
-  const k = e.code;
-  if (e.ctrlKey && k === 'KeyS') { e.preventDefault(); act('save'); return; }
-  if (e.ctrlKey && k === 'KeyO') { e.preventDefault(); act('load'); return; }
-  if (/^(Digit|Numpad)[1-8]$/.test(k)) {
-    G.skillKey = +k.slice(-1);
-    if (G.session?.inReplay) G.takeover = true;
+// ---- keys and extra mouse buttons (rebindable, see keys.js). G.keys holds what's
+// pressed: key codes and "Mouse3".."Mouse5", for the held actions.
+function press(id, e) {
+  const s = G.session;
+  if (/^skill[1-8]$/.test(id)) {
+    G.skillKey = +id.slice(-1);
+    if (s?.inReplay) G.takeover = true;
     // paused: select it right away (without the level moving) so the selection shows
-    if (G.paused && !G.session.finished) { const p = SKILL_SLOT(G.skillKey - 1); G.skillKey = 0; pausedClick(p.x, p.y, 1); }
+    if (G.paused && !s.finished) { const p = SKILL_SLOT(G.skillKey - 1); G.skillKey = 0; pausedClick(p.x, p.y, 1); }
     return;
   }
-  if (k.startsWith('Arrow')) {
-    e.preventDefault(); G.keys.add(k);
-    if (G.session?.inReplay && !G.takeover) G.takeover = true;
+  if (id.startsWith('scroll')) { if (s?.inReplay && !G.takeover) G.takeover = true; return; }
+  if (id === 'dirLeft' || id === 'dirRight') return;      // held: read each frame
+  if (id === 'rewind') { G.rewinding = true; return; }
+  if (id === 'help') { $('#help').classList.toggle('hidden'); return; }
+  if (id === 'menu' && !$('#help').classList.contains('hidden')) { $('#help').classList.add('hidden'); return; }
+  if (e?.repeat && !['back1', 'fwd1', 'back10', 'fwd10'].includes(id)) return;
+  act(id);
+}
+function release(code) {
+  G.keys.delete(code);
+  if (G.rewinding && releases('rewind', code) && !held('rewind')) { G.rewinding = false; if (G.session) hideOverlayIfRewound(); }
+}
+const inGame = () => !$('#screen-game').classList.contains('hidden') && G.session;
+window.addEventListener('keydown', e => {
+  if (G.capture) {
+    // a modifier alone binds when it's let go; with another key it's part of the combination
+    e.preventDefault();
+    if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)$/.test(e.code)) G.captureMod = e.code;
+    else captureBinding(e.code === 'Escape' ? null : comboOf(e));
     return;
   }
-  switch (k) {
-    case 'Space': case 'KeyP': e.preventDefault(); act('pause'); break;
-    case 'KeyF': act('ff'); break;
-    case 'Comma': act('back1'); break;
-    case 'Period': act('fwd1'); break;
-    case 'Minus': act('back10'); break;
-    case 'Equal': act('fwd10'); break;
-    case 'Backspace': e.preventDefault(); G.rewinding = true; break;
-    case 'KeyR': act('restart'); break;
-    case 'KeyM': act('sound'); break;
-    case 'KeyC': act('phys'); break;
-    case 'KeyS': act('shadow'); break;
-    case 'KeyZ': case 'KeyX': G.keys.add(k); break;   // direction select (held)
-    case 'KeyH': case 'Slash': $('#help').classList.toggle('hidden'); break;
-    case 'Escape': if (!$('#help').classList.contains('hidden')) $('#help').classList.add('hidden'); else act('menu'); break;
-  }
+  if (e.target.tagName === 'INPUT') return;
+  const id = actionFor(comboOf(e));
+  if (!inGame()) { if (id === 'help' || e.code === 'Escape' && !$('#help').classList.contains('hidden')) { e.preventDefault(); press(id === 'help' ? 'help' : 'menu'); } return; }
+  G.keys.add(e.code);
+  if (!id) return;
+  e.preventDefault();
+  press(id, e);
 });
 window.addEventListener('keyup', e => {
-  G.keys.delete(e.code);
-  if (e.code === 'Backspace') { G.rewinding = false; if (G.session) hideOverlayIfRewound(); }
+  if (G.capture && G.captureMod === e.code) captureBinding(e.code);
+  release(e.code);
 });
 window.addEventListener('blur', () => { G.rewinding = false; G.mouse.b = 0; G.keys.clear(); });
+// middle / back / forward buttons, when bound (left and right go to the game)
+window.addEventListener('mousedown', e => {
+  const b = mouseBinding(e.button); if (!b) return;
+  if (G.capture) { e.preventDefault(); captureBinding(b); return; }
+  const id = actionFor(b);
+  if (!id || !inGame()) return;
+  e.preventDefault();
+  G.keys.add(b); press(id);
+}, true);
+window.addEventListener('mouseup', e => {
+  const b = mouseBinding(e.button); if (!b) return;
+  if (actionFor(b) && inGame()) e.preventDefault();      // the back / forward buttons would leave the page
+  release(b);
+}, true);
+window.addEventListener('auxclick', e => { if (mouseBinding(e.button) && actionFor(mouseBinding(e.button))) e.preventDefault(); });
+
+// ---- the controls window: what each key does, and rebinding them
+function buildHelp() {
+  const tb = $('#help-keys'); tb.innerHTML = '';
+  for (const a of ACTIONS) {
+    const tr = document.createElement('tr');
+    const keys = document.createElement('td'), what = document.createElement('td');
+    what.textContent = a.label;
+    for (const b of bindingsOf(a.id)) {
+      const chip = document.createElement('span'); chip.className = 'key';
+      chip.textContent = bindingName(b);
+      const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove this key';
+      x.addEventListener('click', () => removeBinding(a.id, b));
+      chip.appendChild(x); keys.appendChild(chip);
+    }
+    const add = document.createElement('button'); add.className = 'key-add';
+    const capturing = G.capture === a.id;
+    add.textContent = capturing ? 'press a key…' : '+';
+    add.title = capturing ? 'Press a key or the middle / back / forward mouse button. Esc cancels.' : 'Add a key';
+    add.classList.toggle('capturing', capturing);
+    add.addEventListener('click', e => { e.stopPropagation(); G.capture = capturing ? null : a.id; G.captureMod = null; buildHelp(); });
+    keys.appendChild(add);
+    tr.append(keys, what); tb.appendChild(tr);
+  }
+}
+function captureBinding(b) {
+  const id = G.capture; G.capture = null; G.captureMod = null;
+  if (b) addBinding(id, b); else buildHelp();
+}
+onBindingsChange(buildHelp);
+$('#help-reset').addEventListener('click', () => { if (confirm('Put all keys back to the defaults?')) resetBindings(); });
+$('#help-close').addEventListener('click', () => { G.capture = null; $('#help').classList.add('hidden'); });
+$('#btn-controls').addEventListener('click', () => $('#help').classList.toggle('hidden'));
+buildHelp();
 
 // browsers only start audio after a click or key press
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (game && hasSound) audio.ensure(game.m); }, true);
