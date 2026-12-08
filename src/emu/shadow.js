@@ -56,21 +56,64 @@ export class ShadowEngine {
     const stride = m.d16(P + 2), mseg = m.d16(P + 8), mapH = m.d16(g.sym.map + 6);
     const maskAt = mseg * 16, maskLen = stride * mapH;
     const before = m.mem.slice(maskAt, maskAt + maskLen);
-    // the player's click, as two held frames (like a click while paused)
-    g.lastAssigned = null;
-    const inp = { x: input.x, y: input.y, buttons: 1, dir: input.dir, hold: 1 };
-    g.step(inp); g.step({ ...inp, buttons: 0 });
-    const L = g.lastAssigned;
+    // projectiles already flying (fired by someone else) don't belong to this shadow
+    const proj0 = this.projInUse();
+    let L;
+    if (input.aim) {
+      // a roper or archer is aiming: the click fires at the cursor. The game takes
+      // the button in at the end of the frame it's pressed in, and the aiming
+      // lemmings read it in the next frame, which must be one where they move
+      // (L2Mix clicks the same way while paused).
+      // one still getting ready shoots once it aims: run on until then
+      g.only = new Set(g.aimingLemmings(true));
+      g.readyAim(input.x, input.y);
+      const aiming = g.aimingLemmings();
+      g.step({ x: input.x, y: input.y, buttons: 1, dir: input.dir, hold: 1 }); g.step({ x: input.x, y: input.y, buttons: 0, dir: input.dir });
+      L = aiming.find(b => m.d16(b + 0x24) !== 2) ?? null;
+    } else {
+      // the player's click, as two held frames (like a click while paused)
+      g.lastAssigned = null;
+      const inp = { x: input.x, y: input.y, buttons: 1, dir: input.dir, hold: 1 };
+      g.step(inp); g.step({ ...inp, buttons: 0 });
+      L = g.lastAssigned;
+    }
+    const v = g.view;
     const j = { hover, frame, done: false, frames: 0, path: [], target: L, before, maskAt, maskLen, stride,
-      leftAction: false, still: 0, lastAct: -1, walkAt: -1, lastChange: 0, seen: null, seenFill: null };
-    if (L === null) { j.done = true; j.none = true; return j; }
+      leftAction: false, still: 0, lastAct: -1, walkAt: -1, lastChange: 0, seen: null, seenFill: null,
+      aim: !!input.aim, cursor: [input.x + v.dx, input.y + v.dy], proj: [], projLast: new Map(), projSkip: proj0 };
+    // aiming, but the game didn't take that direction: the click would be wasted
+    if (L === null) { j.done = true; j.none = !input.aim; j.refused = !!input.aim; return j; }
     j.action0 = m.d16(L + 0x10);
     j.path.push(m.d16(L), m.d16(L + 2));
     j.seen = m.mem.slice(maskAt, maskAt + maskLen);
     if (this.fill) j.seenFill = this.fillBytes().slice();
     j.seenProj = this.projBytes().slice();
-    g.only = L;
+    if (!input.aim) g.only = new Set([L]);
+    this.trackProjectiles(j);
     return j;
+  }
+
+  // Slots of PROCESS's projectile table (see constructor) in use: { slot: [x, y] }.
+  projInUse() {
+    const m = this.g.m, out = new Map();
+    for (let k = 0; k < 10; k++) {
+      const a = this.proj[0] + k * 0x20;
+      if (m.mem[a + 0x1a] | m.mem[a + 0x1b]) out.set(k, [m.mem[a] | m.mem[a + 1] << 8, m.mem[a + 2] | m.mem[a + 3] << 8]);
+    }
+    return out;
+  }
+  // The flight of this shadow's projectiles, as line segments [x0, y0, x1, y1, ...].
+  // A slot that was busy when the shadow started is someone else's until it's freed.
+  trackProjectiles(j) {
+    const now = this.projInUse();
+    for (const k of [...j.projSkip.keys()]) if (!now.has(k)) j.projSkip.delete(k);
+    for (const k of [...j.projLast.keys()]) if (!now.has(k)) j.projLast.delete(k);
+    for (const [k, [x, y]] of now) {
+      if (j.projSkip.has(k) || (!x && !y)) continue;     // (a new slot is at 0,0 until its first move)
+      const last = j.projLast.get(k);
+      if (last && (last[0] !== x || last[1] !== y)) j.proj.push(last[0], last[1], x, y);
+      j.projLast.set(k, [x, y]);
+    }
   }
 
   fillBytes() { const [a, n] = this.fill; return this.g.m.mem.subarray(a, a + n); }
@@ -98,8 +141,17 @@ export class ShadowEngine {
     for (let i = 0; i < n && !j.done; i++) {
       if (!g.step({ x: 0, y: 0, buttons: 0, dir: 0 })) { j.done = true; break; }
       j.frames++;
+      this.trackProjectiles(j);
       const x = m.d16(L), y = m.d16(L + 2), act = m.d16(L + 0x10);
-      if (x === 0xffff) { j.done = true; break; }            // died or got home
+      if (x === 0xffff) {                                     // died or got home: the path ends,
+        if (j.walkAt < 0) j.walkAt = j.path.length;           // but what it fired may still be flying
+        if (j.frames % CHECK_EVERY === 0 && this.changed(j)) j.lastChange = j.frames;
+        if (j.frames - j.lastChange >= SETTLE_FRAMES || j.frames >= MAX_FRAMES) j.done = true;
+        continue;
+      }
+      // given a roper's or archer's skill: what it does depends on where the player's
+      // second click goes, so this shadow is empty; the aim shadow shows the shot
+      if (!j.aim && (act === 0x2d || act === 5) && m.d16(L + 0x24) === 2) { j.none = true; j.done = true; break; }
       if (j.frames % CHECK_EVERY === 0 && this.changed(j)) j.lastChange = j.frames;
       const settled = j.frames - j.lastChange >= SETTLE_FRAMES;
       const p = j.path, n0 = p.length;
@@ -122,7 +174,8 @@ export class ShadowEngine {
   // as flat world-pixel lists [x0, y0, x1, y1, ...].
   collect(j) {
     const r = { hover: j.hover, frame: j.frame, done: j.done, none: !!j.none || !!j.failed, frames: j.frames,
-      path: null, added: null, removed: null };
+      path: null, added: null, removed: null, proj: Int16Array.from(j.proj || []),
+      refused: !!j.refused, cursor: j.cursor || null };
     const path = j.walkAt >= 0 ? j.path.slice(0, j.walkAt) : j.path;
     r.path = Int16Array.from(path);
     const added = [], removed = [];
@@ -234,6 +287,7 @@ export class ShadowSim {
 }
 
 const SH_ADD = [rgbInt(255, 255, 255), rgbInt(255, 240, 150)], SH_DEL = rgbInt(255, 96, 192), SH_PATH = rgbInt(120, 232, 255);
+const SH_PROJ = rgbInt(255, 176, 48), SH_NO = rgbInt(255, 48, 48);
 function rgbInt(r, g, b) { return 0xff000000 | (b << 16) | (g << 8) | r; }
 // Pixels of a list with a neighbour missing from it (its outline), worked out once per shadow.
 function outline(list) {
@@ -249,6 +303,15 @@ function outline(list) {
 export function drawShadow(buf, game, r, W = 320) {
   if (!r || r.none) return;
   const v = game.view, H = v.viewH;
+  if (r.refused) {
+    // aiming where the game won't shoot: a red cross at the cursor
+    const [cx, cy] = r.cursor;
+    for (let d = -3; d <= 3; d++) for (const [qx, qy] of [[cx + d, cy + d], [cx + d, cy - d], [cx + d + 1, cy + d], [cx + d + 1, cy - d]]) {
+      const x = qx - v.dx, y = qy - v.dy;
+      if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = SH_NO;
+    }
+    return;
+  }
   const put = (wx, wy, c) => { const x = wx - v.dx, y = wy - v.dy; if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = c; };
   const shade = (wx, wy, f) => {
     const x = wx - v.dx, y = wy - v.dy; if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -258,6 +321,15 @@ export function drawShadow(buf, game, r, W = 320) {
   r.addEdge ||= outline(r.added);
   // path: a dot every other frame at the lemming's feet
   for (let i = 2; i < r.path.length; i += 4) put(r.path[i], r.path[i + 1], SH_PATH);
+  // projectiles (a roper's hook, arrows, spears, rocks, rockets, shells): their flight, dotted
+  for (let i = 0; i < r.proj.length; i += 4) {
+    const x0 = r.proj[i], y0 = r.proj[i + 1], x1 = r.proj[i + 2], y1 = r.proj[i + 3];
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let k = 0; k < n; k++) {
+      const wx = Math.round(x0 + (x1 - x0) * k / n), wy = Math.round(y0 + (y1 - y0) * k / n);
+      if ((wx + wy) % 3 === 0) put(wx, wy, SH_PROJ);
+    }
+  }
   // removed terrain: darkened, with an outline
   for (let i = 0; i < r.removed.length; i += 2) {
     const wx = r.removed[i], wy = r.removed[i + 1];

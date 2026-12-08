@@ -437,8 +437,15 @@ function pausedClick(x, y, bit) {
   y = Math.min(y, SCREEN_H - 1);
   try {
     const d = dirSelect();
+    // A roper or archer that's aiming reads the button (which the game takes in at the
+    // end of the frame it's pressed in) only in a frame where the lemmings move, so then
+    // the second frame of the click is a normal one: the shot goes off, and the level
+    // moves on by that one frame. One still getting ready ignores clicks, so first the
+    // level runs on until it aims (what its shadow showed).
+    const fire = bit === 1 && y < game.view.viewH && game.aimingLemmings(true).length > 0 &&
+      game.readyAim(x, y, inp => s.step({ x, y, b: 0, k: 0, h: 0, d }));
     s.step({ x, y, b: bit, k: 0, h: 1, d });
-    s.step({ x, y, b: 0, k: 0, h: 1, d });
+    s.step({ x, y, b: 0, k: 0, h: fire ? 0 : 1, d });
   } catch (e) { gameHalted(e); }
   G.takeover = false; G.quiet = true;
 }
@@ -518,8 +525,12 @@ function updateShadow() {
   const x = G.mouse.x, y = G.mouse.y, d = dirSelect();
   const skill = game.readySkill;
   if (!G.shadows || s.finished || G.rewinding || !G.mouse.inside || G.halted != null && s.frame >= G.halted - 1 ||
-      skill < 0 || x <= 0 || y <= 0 || x >= SCREEN_W || !game.lemmingAt(x, y, d)) { sh.cancel(); return; }
-  sh.request(`${x},${y},${skill},${d}`, s.frame, { x, y, dir: d });
+      x <= 0 || y <= 0 || x >= SCREEN_W || y >= game.view.viewH) { sh.cancel(); return; }
+  // a roper or archer waiting for its second click (or getting ready for it): show where a click
+  // right here would send the hook or the arrow (anywhere on the level, not just over a lemming)
+  if (game.aimingLemmings(true).length) sh.request(`aim:${x},${y},${d}`, s.frame, { x, y, dir: d, aim: true });
+  else if (skill >= 0 && game.lemmingAt(x, y, d)) sh.request(`${x},${y},${skill},${d}`, s.frame, { x, y, dir: d });
+  else { sh.cancel(); return; }
   sh.work(G.paused ? 12 : 5);
 }
 // small arrow under the cursor while direction select is held

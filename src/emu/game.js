@@ -107,8 +107,8 @@ export class L2Game {
   // Look-ahead mode for skill shadows (only used in a sandbox()):
   //  fast:  MainLoop without its drawing (screen, panel, sprites, objects' BOBs)
   //         and without waiting for the retrace: only the game logic runs
-  //  only:  ProcessLemmings moves just this lemming (record offset); everyone
-  //         else stands still, so what changes is that lemming's doing.
+  //  only:  ProcessLemmings moves just these lemmings (a Set of record offsets);
+  //         everyone else stands still, so what changes is their doing.
   installLookaheadHooks() {
     const m = this.m, L2 = this.L2, P = m.mods.find(x => x.file === 'PROCESS.RKO').codeSeg;
     this.fast = false; this.only = null;
@@ -124,8 +124,8 @@ export class L2Game {
     m.hooks.set(0x64a, { seg: L2, fn: () => { if (this.fast) m.cpu.ip = 0x64f; } });
     m.hooks.set(0x67c, { seg: L2, fn: () => { if (this.fast) m.cpu.ip = 0x681; } });
     m.hooks.set(0x688, { seg: L2, fn: () => { if (this.fast) m.cpu.ip = 0x68d; } });
-    m.hooks.set(0x26b, { seg: P, fn: () => { if (this.only !== null && m.cpu.r[SI] !== this.only) m.cpu.ip = 0x27a; } });
-    m.hooks.set(0xa6f, { seg: P, fn: () => { if (this.only !== null && m.cpu.r[SI] !== this.only) m.cpu.ip = 0xc80; } });   // DrawLemmSprites' loop
+    m.hooks.set(0x26b, { seg: P, fn: () => { if (this.only !== null && !this.only.has(m.cpu.r[SI])) m.cpu.ip = 0x27a; } });
+    m.hooks.set(0xa6f, { seg: P, fn: () => { if (this.only !== null && !this.only.has(m.cpu.r[SI])) m.cpu.ip = 0xc80; } });   // DrawLemmSprites' loop
   }
 
   // The sound drivers wait after each hardware write with a busy loop on PIT
@@ -440,6 +440,29 @@ export class L2Game {
     };
   }
   get paused() { return this.m.d16(this.m.l2d(0x4c27)) === 8; }
+  // Lemmings waiting for the player's second click: a roper (action 2Dh) or an
+  // archer (5) in its aiming state ([+24h] = 2). Those are the only two actions
+  // that read the mouse button (PROCESS 479Ch, 4D5Eh): the next click fires the
+  // rope's hook or the arrow toward the cursor, or is refused if the game
+  // doesn't accept that direction. With ready: also those still getting their
+  // rope gun or bow ready ([+24h] = 0, 15-20 frames after the skill is given),
+  // which ignore clicks until they aim. Record offsets.
+  aimingLemmings(ready = false) {
+    const m = this.m, L = this.sym.lemmings, out = [];
+    for (let i = 0; i < 60; i++) {
+      const b = L + i * 0x42, x = m.d16(b); if (x === 0xffff || !x) continue;
+      const act = m.d16(b + 0x10), sub = m.d16(b + 0x24);
+      if ((act === 0x2d || act === 5) && (sub === 2 || ready && sub === 0)) out.push(b);
+    }
+    return out;
+  }
+  // Run game frames (lemmings moving, the cursor at x, y) until a roper or archer
+  // that's getting ready is aiming, at most 60. Returns whether one is aiming.
+  readyAim(x, y, step = inp => this.step(inp)) {
+    for (let i = 0; i < 60 && !this.aimingLemmings().length && this.aimingLemmings(true).length && !this.finished; i++)
+      step({ x, y, buttons: 0 });
+    return this.aimingLemmings().length > 0;
+  }
   // the selected panel button, if it's a skill that has uses left (0..7), else -1
   get readySkill() {
     const m = this.m, sel = m.d16(m.l2d(0x4c27));

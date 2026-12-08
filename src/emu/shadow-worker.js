@@ -35,7 +35,7 @@ function work() {
   const j = job; if (!j) return;
   if (!j.none) engine.run(j, SLICE_MS);
   if (job !== j) { later(); return; }          // (can't happen while run() is synchronous; kept for safety)
-  const r = j.none ? { hover: j.hover, frame: j.frame, done: true, none: true, path: new Int16Array(0), added: new Int16Array(0), removed: new Int16Array(0) } : engine.collect(j);
-  self.postMessage({ type: 'result', id: j.id, r }, [r.path.buffer, r.added.buffer, r.removed.buffer]);
+  const r = j.none ? { hover: j.hover, frame: j.frame, done: true, none: true, path: new Int16Array(0), added: new Int16Array(0), removed: new Int16Array(0), proj: new Int16Array(0) } : engine.collect(j);
+  self.postMessage({ type: 'result', id: j.id, r }, [r.path.buffer, r.added.buffer, r.removed.buffer, r.proj.buffer]);
   if (j.done) job = null; else later();
 }

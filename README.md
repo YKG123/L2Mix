@@ -163,6 +163,18 @@ skill would do before you click.
   fencer, bomber's crater, bazooka/mortar/laser hits, ...)
 - light blue dots: where the lemming goes (every other frame), for example a
   jumper's or pole vaulter's arc, or a climber going up a wall
+- orange dotted line: the flight of what it fires or throws (spear, rock,
+  arrow, rocket, mortar shell, a roper's hook)
+
+**Ropers and archers** wait for a second click that fires the rope or the arrow
+toward the cursor. While one is waiting (or still getting its rope gun or bow
+ready, which takes it 15 to 20 frames after the skill is given), the shadow follows the mouse anywhere
+on the level and shows where a click right there would send the shot. A red ✕
+means the game won't fire in that direction, so the click would be wasted (the
+lemming has a limited number of tries). Clicking while paused fires too: the level
+moves on by one frame, because the lemming only reads the click in a frame where
+it moves, or, if it's still getting ready (the game would ignore the click then),
+until it's ready, so the shot goes where its shadow showed.
 
 Nothing is guessed. A second copy of the emulated game starts from the current
 frame, clicks where you are pointing (so the game's own code chooses the lemming
