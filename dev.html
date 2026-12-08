@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>L2Mix — a NeoLemmix-style player for Lemmings 2: The Tribes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- data loader -->
+  <section id="screen-load" class="screen">
+    <h1>L2Mix</h1>
+    <p class="sub">A NeoLemmix-style player for <b>Lemmings 2: The Tribes</b></p>
+    <div class="card">
+      <p>L2Mix plays the levels, graphics and lemmings straight from your own copy of the DOS game.
+         Pick your Lemmings 2 folder (the one containing <code>L2.EXE</code>, <code>VLEMMS.DAT</code>,
+         <code>STYLES</code> and <code>LEVELS</code>).</p>
+      <label class="btn big">Choose Lemmings 2 folder…
+        <input id="pick-folder" type="file" webkitdirectory directory multiple hidden>
+      </label>
+      <p class="hint">If folder picking doesn’t work in your browser:
+        <label class="linklike">select all the files instead…<input id="pick-files" type="file" multiple hidden></label>
+        (open the Lemmings 2 folder, press Ctrl+A, then also add the files inside STYLES, LEVELS and FRONTEND/GFXIFFS/PREFS.IFF).</p>
+      <p class="hint">Or drag the folder onto this page. Files are kept in your browser’s storage so you only need to do this once — nothing is uploaded anywhere.</p>
+      <p id="load-status" class="status"></p>
+    </div>
+  </section>
+
+  <!-- level browser -->
+  <section id="screen-menu" class="screen hidden">
+    <header class="menu-head">
+      <h1>L2Mix</h1>
+      <div class="menu-tools">
+        <label class="opt">Lemmings per level <input id="opt-lems" type="number" min="1" max="60" value="60"></label>
+        <label class="btn">Load replay… <input id="menu-load-replay" type="file" accept=".l2rp,.json" hidden></label>
+        <button id="btn-forget" class="btn subtle" title="Forget the cached game files">Change data folder</button>
+      </div>
+    </header>
+    <nav id="pack-tabs" class="tabs"></nav>
+    <input id="pack-pick" type="file" accept=".zip,.dat" multiple hidden>
+    <p id="sound-note" class="hint hidden">No sound: your saved game files don’t include the MUSIC folder. Use “Change data folder” and pick the Lemmings 2 folder again to add it.</p>
+    <div id="tribes"></div>
+    <p class="hint footer">Levels run on the original Lemmings 2 game code. See README for controls.</p>
+  </section>
+
+
+  <!-- game -->
+  <section id="screen-game" class="screen hidden">
+    <div id="view-wrap">
+      <div id="stage"><canvas id="view"></canvas><canvas id="ui"></canvas><div id="overlay" class="hidden"></div></div>
+    </div>
+    <input id="game-load-replay" type="file" accept=".l2rp,.json" hidden>
+  </section>
+</div>
+<div id="help" class="hidden">
+  <h2>Controls</h2>
+  <table>
+    <tr><td>Mouse</td><td>Exactly as in Lemmings 2: pick a skill on the panel, click a lemming; push against the screen edge to scroll</td></tr>
+    <tr><td>Arrow keys</td><td>Scroll (also while paused)</td></tr>
+    <tr><td>1–8</td><td>Select skill 1–8 on the game’s panel</td></tr>
+    <tr><td>Space / P</td><td>Pause (L2Mix’s own pause)</td></tr>
+    <tr><td>Click while paused</td><td>Works as usual (assign skills, pick skills) without the level moving</td></tr>
+    <tr><td>, / .</td><td>Step one frame back / forward</td></tr>
+    <tr><td>- / =</td><td>Skip one second back / forward</td></tr>
+    <tr><td>Backspace (hold)</td><td>Rewind</td></tr>
+    <tr><td>F</td><td>Fast forward ×4</td></tr>
+    <tr><td>R</td><td>Restart (keeps the replay)</td></tr>
+    <tr><td>M</td><td>Sound on/off</td></tr>
+    <tr><td>Z / X (hold)</td><td>Direction select: only pick left-facing (Z) or right-facing (X) lemmings, like NeoLemmix</td></tr>
+    <tr><td>S</td><td>Skill shadows on/off: with a skill selected, point at a lemming to see what it would do (white dotted: terrain it adds, pink outline: terrain it removes, blue dots: where it goes)</td></tr>
+    <tr><td>C</td><td>Clear physics view: grey checkerboard = terrain, blue = steel, purple = object trigger areas (traps, frogs, carpets, springs…), green = exit, deep blue = water/deadly, pink = other level triggers, orange = tribe hazard. A lemming sets a trigger off when its feet are inside it; one-pixel triggers get a ring (the white dot is the pixel).</td></tr>
+    <tr><td>Ctrl+S / Ctrl+O</td><td>Save / load replay</td></tr>
+    <tr><td>H or ?</td><td>This help</td></tr>
+    <tr><td>Esc</td><td>Level select</td></tr>
+  </table>
+  <p>Rewinding and then clicking discards the rest of the replay from that point, like NeoLemmix.
+     Watching a replay, your first click takes over.</p>
+</div>
+<script type="module" src="src/ui/app.js"></script>
+<script>
+  // dev.html needs a web server; from disk, point people at L2Mix.html
+  if (location.protocol === 'file:' && !document.querySelector('script[data-bundled]'))
+    setTimeout(() => { if (!window.__l2mixStarted) document.getElementById('load-status').textContent =
+      'This is the developer page and needs a local web server. Open L2Mix.html instead.'; }, 800);
+</script>
+</body>
+</html>
