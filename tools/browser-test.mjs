@@ -48,7 +48,7 @@ try {
   const ui = JSON.parse(await ev(`JSON.stringify(document.querySelector('#ui').getBoundingClientRect())`));
   const rect = JSON.parse(await ev(`JSON.stringify(document.querySelector('#view').getBoundingClientRect())`));
   const k = rect.width / 320;
-  const fx = ui.left + (2 + 3 * 24 + 11) * k, fy = ui.top + 20 * k;
+  const fx = ui.left + (3 + 3 * 21 + 9) * k, fy = ui.top + 20 * k;     // the 4th button (forward 1 frame), see panel.js
   await key('Space', 'keyDown'); await key('Space', 'keyUp');
   const y0 = rect.top + 100 * k;
   for (let y = y0; y <= fy; y += 7) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: fx, y });

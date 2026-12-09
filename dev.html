@@ -58,6 +58,11 @@
   <section id="screen-game" class="screen hidden">
     <div id="view-wrap">
       <div id="stage"><canvas id="view"></canvas><canvas id="ui"></canvas><div id="overlay" class="hidden"></div></div>
+      <div id="states" class="hidden">
+        <div class="states-head"><b>Save states</b><button id="states-close" class="btn subtle" title="Close">×</button></div>
+        <p class="hint" id="states-hint"></p>
+        <ol id="states-list"></ol>
+      </div>
     </div>
     <input id="game-load-replay" type="file" accept=".l2rp,.json" hidden>
   </section>

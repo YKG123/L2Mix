@@ -38,7 +38,9 @@ export class EmuSession {
       const ahead = this.inputs.length && this.inputs[this.inputs.length - 1].f >= f;
       const same = rec.x === live.x && rec.y === live.y && rec.b === live.b && (rec.k | 0) === (live.k | 0) && (rec.h | 0) === (live.h | 0) && (rec.d | 0) === (live.d | 0);
       if (!same || !ahead) {
-        if (ahead && !same) this.truncate(f);
+        // snapshots past f were made with other input (a replay's, or the last input held
+        // on by stepping past the end of the recording): they no longer hold
+        if (!same) this.truncate(f);
         if (!same) this.inputs.push({ f, x: live.x, y: live.y, b: live.b, k: live.k | 0, h: live.h | 0, d: live.d | 0 });
       }
       inp = live;
@@ -71,6 +73,24 @@ export class EmuSession {
       this.g.frame = best; this.g.finished = s.finished;
     }
     while (this.frame < target && !this.g.finished) this.step(null);
+  }
+
+  // Save states: the whole machine at this frame, plus the replay as it is now
+  // (including any part of it ahead of this frame).
+  saveState() {
+    return { frame: this.frame, finished: this.g.finished, m: compactSnapshot(this.g.m.snapshot(), this.base), inputs: this.inputs.map(i => ({ ...i })) };
+  }
+  loadState(st) {
+    // rewind snapshots up to the first frame where the two replays differ stay valid
+    // (a snapshot at frame k only depends on the inputs of frames before k)
+    const a = this.inputs, b = st.inputs, n = Math.min(a.length, b.length);
+    let i = 0;
+    while (i < n && a[i].f === b[i].f && a[i].x === b[i].x && a[i].y === b[i].y && a[i].b === b[i].b && a[i].k === b[i].k && a[i].h === b[i].h && a[i].d === b[i].d) i++;
+    const div = i < n ? Math.min(a[i].f, b[i].f) : i < a.length ? a[i].f : i < b.length ? b[i].f : Infinity;
+    for (const k of [...this.snaps.keys()]) if (k > div) this.snaps.delete(k);
+    this.inputs = b.map(x => ({ ...x }));
+    this.g.m.restore(expandSnapshot(st.m, this.base));
+    this.g.frame = st.frame; this.g.finished = st.finished;
   }
 
   toReplay() {

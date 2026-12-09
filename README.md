@@ -123,6 +123,9 @@ control strip (frame counter, rewind, step, pause, fast forward, restart, replay
 | S | Skill shadows on/off (below) |
 | Z / X (hold) | Direction select: only pick left-facing (Z) / right-facing (X) lemmings |
 | Ctrl+S / Ctrl+O | Save / load replay (`.l2rp`) |
+| Q | Save state (below) |
+| E | Load state: the one last saved or loaded |
+| T | Save state list |
 | H | Controls |
 | Esc | Level select. A level you haven't finished stays as you left it: **Resume** on the level list (or Esc again) goes back to it |
 
@@ -182,6 +185,27 @@ tools/              build.mjs (bundles L2Mix.html), emu.mjs / emu-smoke.mjs (hea
 
 The `.RKO` format (symbols, exports, a shared data segment, data and code relocations) was worked
 out for this project. Data-file knowledge comes from GuyPerfect's *Lemmings 2 File Formats*.
+
+## Save states
+
+Press **Q** to save the moment you're at, and **E** to go straight back to it. There are 5
+slots: Q fills the next free one, and when all are full it replaces the oldest. **T** (or
+the bookmark button on the strip) opens the list: each state with a picture of the screen,
+its frame, the clock and how many lemmings are out and in. Click one to load it, ⤓ to save the
+current moment over it, × to delete it, or an empty slot to save there. E loads the highlighted
+state: the one you saved or loaded last.
+
+A state is the whole emulated machine at that frame plus the replay as it was then, so loading
+one also brings back the replay: a state saved while you were rewound in a replay plays the rest
+of that replay on from there, until you click. Rewinding works as usual after a load.
+
+Loading never loses anything: where you were goes into the ↶ entry at the bottom of the list,
+and clicking it takes you back (it swaps with where you are, so you can go back and forth).
+
+States aren't files and aren't kept: they last while you play this level. Leaving with Esc and
+coming back with Resume, restarting (R) or Retry keep them; playing a level from the level list
+(this one too), going on to the next level, or an opened level file being reloaded after a
+change drops them.
 
 ## Skill shadows
 

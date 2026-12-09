@@ -31,6 +31,7 @@ const ICONS = {
   restart: ['..#####..', '.#.....#.', '#.......#', '#........', '#.....###', '#......##', '#.....#.#', '.#.......', '..####...'],
   save: ['########.', '#.#####.#', '#.#####.#', '#.......#', '#.......#', '#.#####.#', '#.#...#.#', '#.#...#.#', '#########'],
   load: ['###......', '#..#.....', '#...#####', '#.......#', '#########', '#.......#', '#.......#', '#.......#', '#########'],
+  states: ['.#######.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#..#..#.', '.#.#.#.#.', '.##...##.'],
   help: ['..####...', '.#....#..', '......#..', '.....#...', '....#....', '....#....', '.........', '....#....', '....#....'],
   sound: ['....#....', '...##..#.', '####.#..#', '#..#..#.#', '#..#..#.#', '#..#..#.#', '####.#..#', '...##..#.', '....#....'],
   phys: ['##..##..#', '##..##..#', '..##..##.', '..##..##.', '##..##..#', '##..##..#', '..##..##.', '..##..##.', '##..##..#'],
@@ -48,14 +49,15 @@ export const BUTTONS = [
   { act: 'restart', tip: 'Restart, keeping the replay' },
   { act: 'save', tip: 'Save replay' },
   { act: 'load', tip: 'Load replay' },
+  { act: 'states', tip: 'Save states: the list' },
   { act: 'sound', tip: 'Sound on/off' },
   { act: 'phys', tip: 'Clear physics view: terrain, steel and trigger areas' },
   { act: 'shadow', tip: 'Skill shadows: point at a lemming with a skill selected to see what it would do' },
   { act: 'help', tip: 'Controls' },
   { act: 'menu', tip: 'Level select' },
 ];
-const BW = 20, BH = 18, BY = PANEL_H - BH - 1;
-BUTTONS.forEach((b, i) => { b.x = 2 + i * (BW + 2); b.y = BY; b.w = BW; b.h = BH; });
+const BW = 19, BH = 18, BY = PANEL_H - BH - 1;
+BUTTONS.forEach((b, i) => { b.x = 3 + i * (BW + 2); b.y = BY; b.w = BW; b.h = BH; });
 
 const rgb = (r, g, b) => 0xff000000 | (b << 16) | (g << 8) | r;
 const C = {

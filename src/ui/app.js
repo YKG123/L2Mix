@@ -629,6 +629,8 @@ const G = {
   physics: localStorage.getItem('l2mix-physics') === '1',   // clear-physics view [C]
   shadows: localStorage.getItem('l2mix-shadows') !== '0',   // skill shadows [S]
   shadow: null,
+  states: null,      // save states of the level being played, see newStates()
+  statesOpen: localStorage.getItem('l2mix-states') === '1',
 };
 // Direction select (NeoLemmix): hold Z to only pick left-facing lemmings, X for right-facing.
 const held = id => isHeld(id, G.keys);
@@ -670,6 +672,8 @@ async function playLevel(n, replay = null, pack = null) {
   G.pack = pack;
   game.start(n, lemmings);
   G.session = new EmuSession(game);
+  G.states = newStates();          // save states only live as long as this level's session
+  buildStates();
   G.shadow.cancel();
   G.levelNum = n; G.paused = false; G.speed = 1; G.acc = 0; G.resultShown = false;
   if (replay) G.session.loadReplay(replay);
@@ -861,6 +865,7 @@ function drawPanel() {
   if (!audio.muted && hasSound) on.add('sound');
   if (G.physics) on.add('phys');
   if (G.shadows) on.add('shadow');
+  if (G.statesOpen) on.add('states');
   let status = '', statusColor = 'yellow';
   if (G.rewinding) status = 'REWIND';
   else if (G.halted != null && s.frame >= G.halted - 1) { status = 'GAME HALTED - REWIND'; statusColor = 'red'; }
@@ -929,9 +934,104 @@ function act(a) {
     case 'phys': G.physics = !G.physics; localStorage.setItem('l2mix-physics', G.physics ? '1' : ''); break;
     case 'shadow': G.shadows = !G.shadows; localStorage.setItem('l2mix-shadows', G.shadows ? '1' : '0'); break;
     case 'menu': G.paused = true; leaveGame(); break;
+    case 'saveState': saveState(); break;
+    case 'loadState': loadState(lastState()); break;
+    case 'states': toggleStates(); break;
   }
 }
 function hideOverlayIfRewound() { if (!G.session.finished) hideOverlay(), G.paused = true; }
+
+// ---- save states: a few snapshots of the level being played (the whole machine plus the
+// replay as it was), to go back to. They belong to the level's session: leaving with Esc and
+// resuming keeps them, starting a level (or this one again from the level list) drops them.
+const STATE_SLOTS = 5;
+const newStates = () => ({ slots: Array(STATE_SLOTS).fill(null), last: -1, undo: null, seq: 0 });
+function captureState() {
+  const s = G.session, st = s.saveState(), stats = game.stats;
+  // a thumbnail of the game screen (without shadows or the physics view)
+  const cv = document.createElement('canvas'); cv.width = SCREEN_W; cv.height = SCREEN_H;
+  const cx = cv.getContext('2d'), img = cx.createImageData(SCREEN_W, SCREEN_H);
+  game.render(new Uint32Array(img.data.buffer)); cx.putImageData(img, 0, 0);
+  return { ...st, thumb: cv, saved: stats.saved, out: stats.released, total: stats.total, seq: ++G.states.seq };
+}
+// into slot `i`, or the first free slot, or over the oldest
+function saveState(i = null) {
+  const S = G.states; if (!S) return;
+  if (i == null) {
+    i = S.slots.findIndex(x => !x);
+    if (i < 0) i = S.slots.reduce((o, x, j) => x.seq < S.slots[o].seq ? j : o, 0);
+  }
+  S.slots[i] = captureState(); S.last = i;
+  note(`STATE ${i + 1} SAVED`);
+  buildStates();
+}
+// the highlighted state (last saved or loaded), or else the newest
+function lastState() {
+  const S = G.states;
+  return S.last >= 0 && S.slots[S.last] ? S.last : S.slots.reduce((o, x, j) => x && (o < 0 || x.seq > S.slots[o].seq) ? j : o, -1);
+}
+// i: a slot, or 'undo' for where the last load came from
+function loadState(i) {
+  const S = G.states, st = i === 'undo' ? S?.undo : S?.slots[i];
+  if (!st) { note(S?.slots.some(Boolean) ? 'EMPTY SLOT' : 'NO STATE SAVED YET'); return; }
+  const s = G.session;
+  try {
+    // where we were goes to the undo entry (loading by mistake loses nothing), unless that's
+    // a slot's state, untouched since it was loaded: then the undo entry keeps the better place
+    const L = S.loadedAt;
+    const inSlot = L && L.frame === s.frame && L.inputs === s.inputs && S.slots.includes(L.st);
+    const here = inSlot && i !== 'undo' ? S.undo : captureState();
+    s.loadState(st);
+    S.undo = here;
+    S.loadedAt = { frame: s.frame, inputs: s.inputs, st };
+  } catch (e) { gameHalted(e); return; }
+  if (i !== 'undo') S.last = i;
+  G.shadow.cancel(); G.takeover = false; G.rewinding = false; G.acc = 0; G.halted = null;
+  if (G.resultShown) { hideOverlay(); G.paused = true; }
+  note(i === 'undo' ? 'LOAD UNDONE' : `STATE ${i + 1} LOADED`);
+  buildStates();
+}
+function deleteState(i) { const S = G.states; S.slots[i] = null; if (S.last === i) S.last = -1; buildStates(); }
+function toggleStates(open = !G.statesOpen) {
+  G.statesOpen = open; localStorage.setItem('l2mix-states', open ? '1' : '');
+  buildStates();
+}
+function buildStates() {
+  const box = $('#states'), S = G.states;
+  box.classList.toggle('hidden', !G.statesOpen || !S);
+  if (!S || !G.statesOpen) return;
+  const k = id => keysLabel(id) || 'no key';
+  $('#states-hint').textContent = `Click one to go back to it. ${k('saveState')}: save, ${k('loadState')}: load the highlighted one. They last until you play another level.`;
+  const ol = $('#states-list'); ol.innerHTML = '';
+  const clock = f => { const t = f / FRAMES_PER_SEC; return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
+  const row = (st, label, cls, onLoad, acts) => {
+    const li = document.createElement('li'); li.className = cls;
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = label;
+    li.appendChild(num);
+    if (st) li.appendChild(st.thumb);
+    const info = document.createElement('span'); info.className = 'info';
+    info.innerHTML = st ? `frame ${st.frame} · ${clock(st.frame)}<br>${st.finished ? 'level over' : 'out ' + st.out} · in ${st.saved}/${st.total}` : 'empty: click to save here';
+    li.appendChild(info);
+    const a = document.createElement('span'); a.className = 'acts';
+    for (const [text, title, f] of acts) {
+      const b = document.createElement('button'); b.textContent = text; b.title = title;
+      b.addEventListener('click', e => { e.stopPropagation(); f(); });
+      a.appendChild(b);
+    }
+    li.appendChild(a);
+    li.addEventListener('click', onLoad);
+    ol.appendChild(li);
+  };
+  S.slots.forEach((st, i) => row(st, i + 1, (st ? '' : 'empty') + (i === S.last && st ? ' last' : ''),
+    st ? () => loadState(i) : () => saveState(i),
+    st ? [['⤓', 'Save the current moment here instead', () => saveState(i)], ['×', 'Delete this state', () => deleteState(i)]] : []));
+  if (S.undo) row(S.undo, '↶', 'undo', () => loadState('undo'), [['×', 'Forget it', () => { S.undo = null; buildStates(); }]]);
+  if (S.undo) ol.lastChild.title = 'Where you were before the last load';
+}
+// clicking the list shouldn't take the keyboard focus (Space would press the button again)
+$('#states').addEventListener('mousedown', e => e.preventDefault());
+$('#states-close').addEventListener('click', () => toggleStates(false));
+onBindingsChange(buildStates);
 // the control strip under the game
 const uiCv = $('#ui');
 const uiPos = e => { const r = uiCv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / G.scale), Math.floor((e.clientY - r.top) / G.scale)]; };
