@@ -274,6 +274,12 @@ setting is remembered between visits.
   terrain, the game loses track of which rope record it is on and zeroes one
   word of VGA.RKO's data at an address taken from a rope coordinate. That write
   also goes to unused memory now.
+- **Skier trails.** The skis are drawn straight into the screen page, and the
+  game notes which 8x8 cells to repaint afterwards. A left-facing ski just past
+  the right edge of the screen could be drawn beyond the end of its line, into
+  the next line's hidden left margin, where nothing repaints it. Scrolling then
+  brings it into view as a stray line hanging in the sky. This is in the DOS
+  game too. L2Mix now clips the skis there, which changes nothing you can see.
 - Left alone: when the first trapdoor opens, the game writes the trapdoor's
   frame counter into the boot module's saved DOS state (it reuses a register
   after picking the tribe's music). That only matters when quitting to DOS,

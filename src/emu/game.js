@@ -187,6 +187,24 @@ export class L2Game {
         if (di !== PD + 0x2b2 && di !== PD + 0x2b2 + 0x10e) m.cpu.r[SI] = 0xf100;
       } });
     }
+    // Skier: the skis are drawn by DrawPointList (VGA 38aah) straight into the
+    // page, marking 8x8 cells for ReplaceBack to restore. A point lands at page
+    // byte x/4 + [2E08h] (2 after an odd 8-pixel scroll step) but marks cell
+    // x/8. Later points are clipped at x > 160h, but the first only at x > 180h:
+    // a left-facing ski starting there is drawn past the end of the 96-byte
+    // row, into the next line's hidden left margin, with no mark. Nothing
+    // erases it, and scrolling brings it into view as a stray line in the sky.
+    // Clip the first point at 160h like the rest (all off-screen anyway).
+    // Both vertical tests also let y = D0h through: row 26 of a 26-row
+    // map, one line past the page. Clip that too.
+    const vflag = (bit, sign) => { const a = m.cpu.s[2] * 16 + ((m.cpu.r[5] + 0xd) & 0xffff); m.mem[a] = sign ? m.mem[a] | bit : m.mem[a] & ~bit; };
+    const sx = r => m.cpu.r[r] << 16 >> 16;
+    const vb = (off, hex) => [...hex.match(/../g)].every((h, i) => m.mem[V * 16 + off + i] === parseInt(h, 16));
+    if (vb(0x3912, '81f980017e04') && vb(0x3924, '81fad0007e04') && vb(0x3ac1, '81fad0007e05')) {
+      m.hooks.set(0x3912, { seg: V, fn: () => { if (sx(1) > 0x160) vflag(4, true); m.cpu.ip = 0x391c; } });
+      m.hooks.set(0x3924, { seg: V, fn: () => { if (sx(2) >= 0xd0) vflag(2, true); m.cpu.ip = 0x392e; } });
+      m.hooks.set(0x3ac1, { seg: V, fn: () => { if (sx(2) >= 0xd0) { vflag(2, true); m.cpu.ip = 0x3acb; } else m.cpu.ip = 0x3acc; } });
+    }
     const at = P * 16 + 0xa8c9;
     if (m.mem[at] === 0x8b && m.mem[at + 1] === 0xf0 && m.mem[at - 3] === 0xb9 && m.mem[at - 2] === 0x40) {
       m.hooks.set(0xa8c9, { seg: P, fn: () => { m.cpu.r[SI] = 0xf000; m.cpu.ip = 0xa8cb; } });
