@@ -32,6 +32,7 @@
     <header class="menu-head">
       <h1>L2Mix</h1>
       <div class="menu-tools">
+        <button id="btn-resume" class="btn big hidden"></button>
         <label class="opt">Lemmings per level <input id="opt-lems" type="number" min="1" max="60" value="60"></label>
         <button id="btn-open-level" class="btn" title="Play a single level file, e.g. one you’re making in an editor. R re-reads it from disk.">Open level file…</button>
         <input id="open-level" type="file" accept=".dat,.DAT" hidden>
@@ -42,6 +43,11 @@
     </header>
     <nav id="pack-tabs" class="tabs"></nav>
     <input id="pack-pick" type="file" accept=".zip,.dat" multiple hidden>
+    <input id="pack-pick-dir" type="file" webkitdirectory directory multiple hidden>
+    <div id="pack-bar"></div>
+    <div id="check-results" class="hidden"></div>
+    <input id="replay-pick" type="file" accept=".l2rp,.json" multiple hidden>
+    <input id="replay-pick-dir" type="file" webkitdirectory directory multiple hidden>
     <p id="replay-pick" class="status hidden"></p>
     <p id="sound-note" class="hint hidden">No sound: your saved game files don’t include the MUSIC folder. Use “Change data folder” and pick the Lemmings 2 folder again to add it.</p>
     <div id="tribes"></div>

@@ -102,12 +102,12 @@ export class Panel {
     }
     this.icon(b.act, b.x + (b.w >> 1) + (down ? 1 : 0), b.y + (b.h >> 1) + (down ? 1 : 0), on ? C.on : C.icon);
   }
-  // state: { left, right, status, statusColor, on: Set(act) }
+  // state: { left, right, rightColor, status, statusColor, on: Set(act) }
   draw(state) {
     this.buf.fill(C.bg);
     this.text(state.left, 2, 2);
     if (state.status) this.text(state.status, 2 + Panel.textWidth(state.left) + 12, 2, C[state.statusColor] || C.yellow);
-    if (state.right) this.text(state.right, PANEL_W - Panel.textWidth(state.right) - 2, 2);
+    if (state.right) this.text(state.right, PANEL_W - Panel.textWidth(state.right) - 2, 2, C[state.rightColor] || C.text);
     for (const b of BUTTONS) this.button(b, state.on.has(b.act));
   }
   hit(x, y) { return BUTTONS.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || null; }

@@ -34,14 +34,23 @@ export async function clearFiles() {
   await new Promise(res => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete('data'); tx.oncomplete = res; });
 }
 
-// Custom level packs: [{ id, name, levels: { n: Uint8Array } }], kept apart from the game files.
+// Custom level packs: [{ id, name, levels: { n: Uint8Array }, kind, source }], kept apart from the
+// game files. source holds file system handles (Chrome, Edge), so the pack can be read again from disk.
 export async function savePacks(packs) {
-  const db = await open();
-  await new Promise((res, rej) => {
+  const put = rows => open().then(db => new Promise((res, rej) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(packs.map(p => ({ id: p.id, name: p.name, levels: p.levels })), 'packs');
-    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
-  });
+    tx.objectStore(STORE).put(rows, 'packs');
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  }));
+  const rows = packs.map(p => ({ id: p.id, name: p.name, levels: p.levels, kind: p.kind, source: p.source }));
+  try { await put(rows); }
+  catch (e) {
+    // a browser that won't keep file handles here (some do not, on a page opened from disk):
+    // keep the packs anyway, without where they came from
+    if (!rows.some(r => r.source)) throw e;
+    console.warn('could not keep where the packs came from', e);
+    await put(rows.map(r => ({ ...r, source: undefined })));
+  }
 }
 
 export async function loadPacks() {
@@ -53,3 +62,4 @@ export async function loadPacks() {
     });
   } catch { return []; }
 }
+

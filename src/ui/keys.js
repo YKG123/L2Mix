@@ -12,6 +12,7 @@ export const ACTIONS = [
   { id: 'scrollUp', label: 'Scroll up', held: true, keys: ['ArrowUp'] },
   { id: 'scrollDown', label: 'Scroll down', held: true, keys: ['ArrowDown'] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ id: 'skill' + i, label: `Skill ${i} on the game’s panel`, keys: ['Digit' + i, 'Numpad' + i] })),
+  { id: 'fan', label: 'Fan (the game’s fan button)', keys: ['KeyW'] },
   { id: 'dirLeft', label: 'Only pick left-facing lemmings (hold)', held: true, keys: ['KeyZ'] },
   { id: 'dirRight', label: 'Only pick right-facing lemmings (hold)', held: true, keys: ['KeyX'] },
   { id: 'pause', label: 'Pause', keys: ['Space', 'KeyP'] },

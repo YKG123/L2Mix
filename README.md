@@ -37,11 +37,38 @@ After changing anything in `src/`, rebuild `L2Mix.html` with `node tools/build.m
 ## Custom level packs
 
 Fan-made level packs (for example *Lemmings 2: Tribes of Steel* or *Quest from Kieran 2*) are
-replacement `LEVELS` folders: `LEVEL000.DAT` to `LEVEL119.DAT`, in the game's tribe order. Click
-**Load pack +** above the level list and pick the pack's `.zip` (or its `LEVELnnn.DAT` files), or drop
-a zip or folder onto the level list. Each pack gets its own tab next to **Base game**. The files
-don't carry a name, so the tab is named after the zip or folder. ✎ renames it and × removes it.
-Packs are kept in the browser like the game files. Results are recorded per pack.
+replacement `LEVELS` folders: `LEVEL000.DAT` to `LEVEL119.DAT`, in the game's tribe order. Above the
+level list, **Load pack +** asks what to pick (a browser's file picker shows either folders or files):
+
+- **Folder…** loads a pack's folder, or a folder that holds several packs (as subfolders or
+  zips, a few levels deep): each pack gets a tab.
+- **Zips or level files…** loads one or more `.zip` files (one tab each), or a pack's `LEVELnnn.DAT` files.
+- Or drop zips and folders onto the level list.
+
+The pickers open where you last picked something (in Chrome and Edge; other browsers do this themselves).
+Each pack gets its own tab next to **Base game**. The files don't carry a name, so the tab is named
+after the zip or folder. ✎ renames it and × removes it. Packs are kept in the browser like the game
+files. Results are recorded per pack.
+
+**Read again from disk** (above the level list) re-reads the open pack from its folder or zip and
+says which levels changed. In Chrome and Edge a pack remembers where it came from, so this is one
+click (the browser may ask once per visit whether L2Mix may read that folder). Playing a level of such
+a pack reads it again too, and so does Restart (**R**): save in the editor, press R, and the level
+starts over in its new form with your replay. Other browsers can't read a file again by themselves:
+there, Read again from disk asks you to pick the pack's folder or zip once more. So do packs loaded
+before L2Mix remembered where they came from. **`L2Mix.html` opened from disk** can't remember a
+folder across reloads either (Chrome doesn't allow it for `file://` pages): it reads the pack by
+itself until you reload, then asks again. For pack work, use the website, or run
+`node tools/playtest.mjs` (no level file needed) and use `http://127.0.0.1:8642/`. Loading a folder or zip that's already a tab reads that
+tab again instead of adding another.
+
+**Recheck replays…** plays replay files on the levels of the open tab as they are now, to check that
+a pack is still solvable after changes. Pick some `.l2rp` files or a folder of them (subfolders
+included). Each replay plays on the level with the number it was made on (its `LEVELnnn.DAT`), in a
+second copy of the game, so a level you left stays as it is. A pack that can be read from disk is read
+again first. The results come up in a list: how many lemmings each replay saved, plus a warning when a
+replay was made on a level with another name or on one the tab doesn't have. Click a row to watch that
+replay. Your results on the level list aren't changed.
 
 Replays work like NeoLemmix's: a replay plays on whatever level you load it on, and the matching
 is up to you, so a replay still works after someone fixes a different level of the pack (or this
@@ -55,10 +82,20 @@ replay names a different one.
 To try a level you're making (with a Lemmings 2 level editor, say), you don't need a pack:
 
 - **Open level file…** on the level list, or drop one `.DAT` file onto the level list or the game.
+- Load the folder you're working in as a pack (above), and use Read again from disk / R.
 - From the command line, or as an editor's "test" command:
   `node tools/playtest.mjs path/to/level.dat [--game path/to/Lemm2]`. It serves L2Mix on
   `http://127.0.0.1:8642/` and opens the level in your browser. Running it again while it's
-  still running opens the new level in that server.
+  still running sends the new level to the L2Mix tab it opened, without opening another tab. The same
+  level again restarts it in its new form with your replay. `playtest.mjs` needs
+  [Node.js](https://nodejs.org) and `L2Mix.html` in the same folder or the folder above it; both are on
+  the website (`https://ykg123.github.io/L2Mix/playtest.mjs`).
+
+  In **Tiled**: *File → Commands → Edit Commands…*, add a command with executable `node` and
+  arguments `/path/to/playtest.mjs "%mapfile" --game /path/to/Lemm2`, and tick *Save map before
+  executing*. `%mapfile` is the file Tiled saves: if your map is a `.tmx` that you export to `.DAT`,
+  put the exported file's path there instead. Give it a shortcut, and one key press saves and plays
+  the level.
 
 Restart (**R**) reads the file again. If it changed, the level starts over in its new form and
 keeps your replay, so: save in the editor, press R, and try again. (For a file you opened or
@@ -80,6 +117,7 @@ control strip (frame counter, rewind, step, pause, fast forward, restart, replay
 |---|---|
 | Arrow keys | Scroll (also while paused) |
 | 1–8 | Select skill 1–8 on the game's panel |
+| W | Select the fan on the game's panel |
 | Space / P | Pause (L2Mix's own pause) |
 | Click while paused | Works as usual (assign skills, pick skills) without the level moving |
 | `,` / `.` | Step one frame back / forward |
@@ -93,7 +131,7 @@ control strip (frame counter, rewind, step, pause, fast forward, restart, replay
 | Z / X (hold) | Direction select: only pick left-facing (Z) / right-facing (X) lemmings |
 | Ctrl+S / Ctrl+O | Save / load replay (`.l2rp`) |
 | H | Controls |
-| Esc | Level select |
+| Esc | Level select. A level you haven't finished stays as you left it: **Resume** on the level list (or Esc again) goes back to it |
 
 These are the defaults. Every key can be changed in **Controls** (H, or the button on the level
 list): + adds a key, × removes one. Any key works, with or without Ctrl/Alt/Shift, and so do a
