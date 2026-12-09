@@ -3731,7 +3731,7 @@ __m["src/data/packs.js"] = (() => {
 // tribe order). A pack file carries no name, so it's named after its zip or
 // folder, and can be renamed.
 //   pack = { id, name, levels: { n: Uint8Array }, index: [{ n, name, style }],
-//            kind: 'zip' | 'dir', source?: where to read it again (see packsFrom) }
+//            kind: 'zip' | 'dir' }
 const { readZip } = __m["src/data/zip.js"];
 const { decompress } = __m["src/data/gscm.js"];
 const { parseLevel } = __m["src/data/level.js"];
@@ -3760,12 +3760,10 @@ async function makePack(files, name, opts = {}) {
 }
 
 // Packs from what the player picked or dropped: files and folders, any number.
-// files: [{ path (relative, '/'-separated), read: async () => Uint8Array,
-//           handle? (its FileSystemFileHandle), dir? (its folder's FileSystemDirectoryHandle) }]
+// files: [{ path (relative, '/'-separated), read: async () => Uint8Array }]
 // Every .zip is a pack, and so is every folder that holds LEVELnnn.DAT files
 // (so a folder full of packs gives one pack per subfolder or zip). Loose level
-// files picked together make one pack. A pack whose files can be read again
-// (Chrome, Edge: file system handles) gets a `source` for refresh().
+// files picked together make one pack.
 async function packsFrom(files, inflateRaw) {
   const out = [], byDir = new Map();
   for (const f of files) {
@@ -3774,7 +3772,6 @@ async function packsFrom(files, inflateRaw) {
       const p = await makePack(entries, packNameFrom(f.path), { empty: `No Lemmings 2 levels (LEVELnnn.DAT files) in ${f.path}.` }).catch(e => ({ error: e }));
       if (p.error) { out.push(p); continue; }
       p.kind = 'zip';
-      if (f.handle) p.source = { kind: 'zip', handle: f.handle };
       out.push(p);
     } else if (LEVEL_RE.test(f.path)) {
       const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
@@ -3787,8 +3784,6 @@ async function packsFrom(files, inflateRaw) {
     const p = await makePack(list.map(f => ({ name: f.path, read: f.read })), name).catch(e => ({ error: e }));
     if (p.error) { out.push(p); continue; }
     p.kind = 'dir';
-    if (list.every(f => f.dir) && list.every(f => f.dir === list[0].dir)) p.source = { kind: 'dir', handle: list[0].dir };
-    else if (list.every(f => f.handle)) p.source = { kind: 'files', handles: list.map(f => f.handle) };
     out.push(p);
   }
   const ok = out.filter(p => !p.error);
@@ -3796,22 +3791,7 @@ async function packsFrom(files, inflateRaw) {
   return ok;
 }
 
-// The level files of a pack's source, read again from disk: { n: Uint8Array }.
-async function readSource(source, inflateRaw) {
-  const levels = {};
-  const take = async (name, read) => { const m = LEVEL_RE.exec(name); if (m) levels[+m[1]] = await read(); };
-  const bytesOf = async h => new Uint8Array(await (await h.getFile()).arrayBuffer());
-  if (source.kind === 'dir') {
-    for await (const h of source.handle.values()) if (h.kind === 'file') await take(h.name, () => bytesOf(h));
-  } else if (source.kind === 'zip') {
-    for (const e of await readZip(await bytesOf(source.handle), inflateRaw)) await take(e.name, e.read);
-  } else if (source.kind === 'files') {
-    for (const h of source.handles) await take(h.name, () => bytesOf(h));
-  }
-  return levels;
-}
-
-// Put freshly read levels into a pack (keeping its id, so results stay with it).
+// New levels for a pack that's loaded again (keeping its id, so results stay with it).
 // Returns the level numbers that changed, appeared or went away.
 function replaceLevels(pack, levels) {
   const old = pack.levels, same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -3844,7 +3824,7 @@ function packId(levels) {
   return 'p' + (h >>> 0).toString(36);
 }
 
-return { packNameFrom, makePack, packsFrom, readSource, replaceLevels, indexPack };
+return { packNameFrom, makePack, packsFrom, replaceLevels, indexPack };
 })();
 __m["src/emu/cpu.js"] = (() => {
 // 8086/80186 real-mode CPU interpreter (enough of a 286 for Lemmings 2).
@@ -6440,23 +6420,14 @@ async function clearFiles() {
   await new Promise(res => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete('data'); tx.oncomplete = res; });
 }
 
-// Custom level packs: [{ id, name, levels: { n: Uint8Array }, kind, source }], kept apart from the
-// game files. source holds file system handles (Chrome, Edge), so the pack can be read again from disk.
+// Custom level packs: [{ id, name, levels: { n: Uint8Array }, kind }], kept apart from the game files.
 async function savePacks(packs) {
-  const put = rows => open().then(db => new Promise((res, rej) => {
+  const db = await open();
+  await new Promise((res, rej) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(rows, 'packs');
-    tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
-  }));
-  const rows = packs.map(p => ({ id: p.id, name: p.name, levels: p.levels, kind: p.kind, source: p.source }));
-  try { await put(rows); }
-  catch (e) {
-    // a browser that won't keep file handles here (some do not, on a page opened from disk):
-    // keep the packs anyway, without where they came from
-    if (!rows.some(r => r.source)) throw e;
-    console.warn('could not keep where the packs came from', e);
-    await put(rows.map(r => ({ ...r, source: undefined })));
-  }
+    tx.objectStore(STORE).put(packs.map(p => ({ id: p.id, name: p.name, levels: p.levels, kind: p.kind })), 'packs');
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
 }
 
 async function loadPacks() {
@@ -7055,7 +7026,7 @@ __m["src/ui/app.js"] = (() => {
 // L2Mix browser front end: level browser + NeoLemmix-style controls around
 // the original Lemmings 2 game code running in L2Mix's built-in emulator.
 const { DataSet, TRIBES, PRACTICE_LEVELS, NEEDED_FILES, SOUND_FILES, filesSource, memorySource, levelFile } = __m["src/data/dataset.js"];
-const { packsFrom, indexPack, readSource, replaceLevels } = __m["src/data/packs.js"];
+const { packsFrom, indexPack, replaceLevels } = __m["src/data/packs.js"];
 const { parseLevel } = __m["src/data/level.js"];
 const { decompress } = __m["src/data/gscm.js"];
 const { STYLE_BG } = __m["src/data/style.js"];
@@ -7256,53 +7227,26 @@ function useLevelFile(n, pack) {
 
 // Packs are loaded from a folder (which may hold several packs, as subfolders or zips),
 // from zips or level files (several at once), or by dropping any of those on the level
-// list. Chrome and Edge give file handles: those packs remember where they came from,
-// so ⟳ (and playing or restarting one of their levels) reads them from disk again.
-// Elsewhere ⟳ asks for the folder or zip once more.
-let refreshTarget = null;     // a pack being re-picked by hand (no handle to read it with)
+// list. Loading a pack with the name of one that's already a tab (its folder or zip again,
+// after changing it) puts the new levels in that tab, so its results stay.
 let packMsg = null;           // { text, pack } shown above the level list
-// repick: the message asks to pick the pack's folder or zip again (with buttons for that)
-function setPackMsg(text, pack = currentPack(), repick = false) { packMsg = text ? { text, pack, repick } : null; buildPackBar(); }
+function setPackMsg(text, pack = currentPack()) { packMsg = text ? { text, pack } : null; buildPackBar(); }
 
 async function addPacks(files) {
-  const target = refreshTarget; refreshTarget = null;
   let found;
   try { found = await packsFrom(files); }
   catch (e) { alert(`Couldn't load that level pack: ${e.message}`); return; }
-  if (target) {
-    const p = found[0];
-    const d = applyLevels(target, p.levels, p.source, p.kind);
-    await savePacks(packs).catch(() => {});
-    setTab(target.id); setPackMsg(describeChanges(d, target), target);
-    return;
-  }
-  let last = null, again = 0;
+  let last = null;
+  const msgs = [];
   for (const p of found) {
-    // the same folder or zip as a pack that's already there: read that one again instead
-    const same = await samePack(p) || packs.find(x => x.id === p.id);
-    if (same) {
-      applyLevels(same, p.levels, p.source || same.source, p.kind || same.kind);
-      last = same; again++;
-    } else { packs.push(p); last = p; }
+    const same = packs.find(x => x.id === p.id) || packs.find(x => x.name === p.name);
+    if (same) { msgs.push(describeChanges(replaceLevels(same, p.levels), same)); last = same; }
+    else { packs.push(p); last = p; }
   }
   try { await savePacks(packs); } catch (e) { console.warn('could not keep the level pack', e); }
   setTab(last.id);
-  if (found.length > 1) setPackMsg(`Loaded ${found.length} packs${again ? ` (${again} of them already here, read again)` : ''}.`, last);
-}
-async function samePack(p) {
-  if (!p.source || p.source.kind === 'files') return null;
-  for (const x of packs) {
-    if (x.source?.kind !== p.source.kind) continue;
-    try { if (await x.source.handle.isSameEntry(p.source.handle)) return x; } catch { }
-  }
-  return null;
-}
-// New contents for a pack (same id, so its results stay).
-function applyLevels(pack, levels, source, kind) {
-  const d = replaceLevels(pack, levels);
-  if (source) pack.source = source;
-  if (kind) pack.kind = kind;
-  return d;
+  if (found.length > 1) setPackMsg(`Loaded ${found.length} packs.${msgs.length ? ` ${msgs.length} of them were already here and were updated.` : ''}`, last);
+  else if (msgs.length) setPackMsg(msgs[0], last);
 }
 function describeChanges(d, pack) {
   const name = n => `“${pack.index.find(e => e.n === n)?.name || 'level ' + n}”`;
@@ -7311,37 +7255,9 @@ function describeChanges(d, pack) {
   if (d.changed.length) parts.push(`${d.changed.length} changed${list(d.changed)}`);
   if (d.added.length) parts.push(`${d.added.length} new`);
   if (d.removed.length) parts.push(`${d.removed.length} gone`);
-  return parts.length ? `Read again from disk: ${parts.join(', ')}.` : 'Read again from disk: no changes.';
+  return `Updated “${pack.name}”: ${parts.length ? parts.join(', ') : 'no changes'}.`;
 }
-// May this page read the handle? ask: ask the player if needed (only from a click or key press).
-async function canRead(h, ask) {
-  const o = { mode: 'read' };
-  if (!h.queryPermission) return true;
-  if (await h.queryPermission(o) === 'granted') return true;
-  return ask && await h.requestPermission(o) === 'granted';
-}
-// Read a pack from its folder / zip / files again. Returns what changed, or null if it can't be read.
-async function rereadPack(pack, ask) {
-  const src = pack?.source; if (!src) return null;
-  for (const h of src.kind === 'files' ? src.handles : [src.handle]) if (!await canRead(h, ask)) return null;
-  const d = applyLevels(pack, await readSource(src));
-  if (d.changed.length || d.added.length || d.removed.length) await savePacks(packs).catch(() => {});
-  return d;
-}
-async function refreshPack(pack) {
-  let d = null, err = null;
-  try { d = await rereadPack(pack, true); } catch (e) { err = e; console.warn(e); }
-  if (d) { buildMenu(); setPackMsg(describeChanges(d, pack), pack); return; }
-  // no handle (another browser, or loaded by an older L2Mix), or it's gone: pick it again
-  const what = pack.kind === 'zip' ? 'zip' : pack.kind === 'dir' ? 'folder' : 'folder or zip';
-  const why = err ? `Couldn't read “${pack.name}” from disk (${err.message}).`
-    : !window.showDirectoryPicker ? `This browser doesn't let pages read files again, so pick “${pack.name}”’s ${what} each time.`
-    : location.protocol === 'file:' ? `L2Mix opened from disk can't remember where “${pack.name}” is after a reload (Chrome doesn't allow it there; the website or tools/playtest.mjs can). Pick its ${what} again; until you reload, the button then reads it by itself.`
-    : `L2Mix doesn't know where “${pack.name}” is yet (it was loaded before L2Mix remembered that). Pick its ${what} once; from then on the button reads it by itself.`;
-  setPackMsg(why + ' Your results stay with the pack.', pack, true);
-}
-async function pickPackFolder(target = null) {
-  refreshTarget = target;     // picked to read that pack again, else new packs
+async function pickPackFolder() {
   if (window.showDirectoryPicker) {
     // id: the browser opens the picker where it was last time
     let h; try { h = await window.showDirectoryPicker({ id: 'l2mix-packs', mode: 'read' }); }
@@ -7349,8 +7265,7 @@ async function pickPackFolder(target = null) {
     addPacks(await filesFromHandles([h]));
   } else $('#pack-pick-dir').click();
 }
-async function pickPackFiles(target = null) {
-  refreshTarget = target;
+async function pickPackFiles() {
   if (window.showOpenFilePicker) {
     let hs; try {
       hs = await window.showOpenFilePicker({ id: 'l2mix-packs', multiple: true,
@@ -7423,11 +7338,12 @@ function buildPackBar() {
   };
   const text = t => { const s = document.createElement('span'); s.className = 'msg'; s.textContent = t; bar.appendChild(s); return s; };
   if (checking) {
-    text(`Playing replays: ${checking.done + 1} of ${checking.total}, “${checking.name}”…`);
-    btn('Stop', 'Stop checking', () => { checking.stop = true; });
+    const c = checking.clock;     // the game's clock, "mss"
+    text(`Playing replay ${checking.done + 1} of ${checking.total}, “${checking.name}”${c ? `: time left ${clockText(c)}` : ''}…`);
+    btn('Skip', 'Stop this replay here and go on with the next one (its result is what it has saved so far)', () => { checking.skip = true; });
+    btn('Stop', 'Stop playing replays', () => { checking.stop = true; });
     return;
   }
-  if (pack) btn('⟳ Read again from disk', pack.source ? 'Read this pack’s levels again from its folder or zip' : 'Read this pack’s levels again (you’ll be asked to pick its folder or zip once more)', () => refreshPack(pack));
   const rc = btn('✓ Recheck replays…', 'Play replay files on the levels of this tab as they are now, to see which still save lemmings', e => {
     e.stopPropagation();
     popupMenu(rc, [
@@ -7437,10 +7353,6 @@ function buildPackBar() {
   });
   if (packMsg && packMsg.pack === pack) {
     text(packMsg.text);
-    if (packMsg.repick) {
-      if (pack.kind !== 'zip') btn('Pick the pack’s folder…', `Pick the folder “${pack.name}” was loaded from`, () => pickPackFolder(pack), 'btn');
-      if (pack.kind !== 'dir') btn('Pick the pack’s zip…', `Pick the zip “${pack.name}” was loaded from`, () => pickPackFiles(pack), 'btn');
-    }
     btn('×', 'Hide this message', () => setPackMsg(null));
   }
 }
@@ -7472,7 +7384,6 @@ async function checkReplayFiles(files) {
   if (checking) return;
   const pack = currentPack();
   // a pack that can be read from disk: check against the levels as they are there now
-  if (pack?.source) { try { await rereadPack(pack, true); } catch (e) { console.warn('could not read the pack again', e); } }
   const index = pack ? pack.index : data.levelIndex;
   const rows = [];
   for (const f of files) {
@@ -7497,7 +7408,7 @@ async function checkReplayFiles(files) {
     checker ||= new L2Game({ ...pristine }, { log: () => {} }).boot();
     for (const row of todo) {
       if (job.stop) break;
-      job.name = row.levelName; buildPackBar();
+      job.name = row.levelName; job.clock = ''; job.skip = false; buildPackBar();
       const res = await runReplay(checker, row.n, pack, row.replay, job);
       if (!res) break;      // stopped
       row.res = res; job.done++;
@@ -7506,6 +7417,7 @@ async function checkReplayFiles(files) {
   } finally { checking = null; }
   buildPackBar(); buildCheckList();
 }
+const clockText = c => `${c[0]}:${c.slice(1)}`;     // the game's clock digits "mss"
 // all saved: ✓; none: ✗; some: yellow, for the player to judge
 const resClass = r => r.saved >= r.total ? 'all' : r.saved ? 'some' : 'none';
 const resMark = r => ({ all: '✓', some: '•', none: '✗' })[resClass(r)];
@@ -7525,7 +7437,8 @@ function buildCheckList() {
   for (const r of cl.rows) {
     const tr = document.createElement('tr');
     const cells = [r.levelName || '', r.file,
-      r.res ? `${resMark(r.res)} saved ${r.res.saved}/${r.res.total}` : r.levelName ? (checking ? '…' : 'not played') : '', r.note || ''];
+      r.res ? `${resMark(r.res)} saved ${r.res.saved}/${r.res.total}` : r.levelName ? (checking ? '…' : 'not played') : '',
+      [r.res?.note, r.note].filter(Boolean).join('; ')];
     for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
     tr.className = r.res ? resClass(r.res) : 'skip';
     if (r.levelName && !checking) { tr.classList.add('play'); tr.title = 'Watch this replay on this level'; tr.addEventListener('click', () => playLevel(r.n, r.replay, cl.pack)); }
@@ -7544,19 +7457,24 @@ async function runReplay(g, n, pack, r, job) {
   g.start(n, r.lemmings || 60);
   const inputs = r.inputs || [], last = inputs.length ? inputs[inputs.length - 1].f : 0;
   let i = 0, cur = { x: 160, y: 80, b: 0, k: 0, h: 0, d: 0 };
+  // to the end of the level as the game decides it (everyone saved or gone, or the time is up),
+  // however long after the replay's last click that is
+  let lastShown = 0;
   try {
-    while (!g.finished && g.frame < last + 20000) {     // the level's clock ends it well before that
+    while (!g.finished && g.frame < last + 20000) {     // only a safety net: the clock ends it before
       const t = performance.now();
       while (!g.finished && performance.now() - t < 25) {
         while (i < inputs.length && inputs[i].f <= g.frame) cur = inputs[i++];
         g.step({ x: cur.x, y: cur.y, buttons: cur.b, scroll: cur.k | 0, hold: cur.h | 0, dir: cur.d | 0 });
       }
+      if (performance.now() - lastShown > 250) { job.clock = g.stats.timeLeft; buildPackBar(); lastShown = performance.now(); }
       await new Promise(res => setTimeout(res, 0));
       if (job.stop) return null;
+      if (job.skip) { const st = g.stats; return { saved: st.saved, total: st.total, note: `skipped with ${clockText(st.timeLeft)} left` }; }
     }
-  } catch (e) { console.warn(`replay check of level ${n}: the game halted`, e); return { saved: 0, total: g.stats.total }; }
+  } catch (e) { console.warn(`replay check of level ${n}: the game halted`, e); return { saved: g.stats.saved, total: g.stats.total, note: 'the game halted' }; }
   const st = g.stats;
-  return { saved: st.saved, total: st.total };
+  return { saved: st.saved, total: st.total, note: st.timeLeft === '000' && st.saved < st.total ? 'time ran out' : '' };
 }
 
 function buildMenu() {
@@ -7598,18 +7516,8 @@ function showResultIn(li, key) {
   el.className = 'res ' + (pr ? medalFor(pr.saved, pr.total) : '');
   el.textContent = pr ? `${pr.saved}/${pr.total}` : '';
 }
-// A level clicked in the list. A pack that can be read from disk is read again first, so
-// a level being worked on in an editor plays as last saved.
 async function playFromMenu(n, pack) {
   const r = pendingReplay; pendingReplay = null; showReplayPick();
-  if (pack?.source) {
-    let d = null;
-    try { d = await rereadPack(pack, true); } catch (e) { console.warn('could not read the pack again', e); }
-    if (d && (d.changed.length || d.added.length || d.removed.length)) {
-      buildMenu(); setPackMsg(describeChanges(d, pack), pack);
-      if (!pack.levels[n]) return;
-    }
-  }
   playLevel(n, r, pack);
 }
 // Replays and levels are matched the NeoLemmix way: a replay plays on whatever
@@ -7718,15 +7626,6 @@ async function reloadSingle() {
   const info = levelInfo(bytes, p.single.name); if (!info) return;
   await playLevel(info.n, s.toReplay(), singlePack(p.single, bytes, info));
   note('RELOADED FROM DISK');
-}
-// Restart (R) in a pack that can be read from disk: read it again, and if this level
-// changed, start it over in its new form with the replay.
-async function restartFromDisk() {
-  const p = G.pack, s = G.session, n = G.levelNum;
-  let d = null;
-  try { d = await rereadPack(p, true); } catch (e) { console.warn('could not read the pack again', e); }
-  if (d?.changed.includes(n) && p.levels[n]) { await playLevel(n, s.toReplay(), p); note('RELOADED FROM DISK'); }
-  else { s.seek(0); hideOverlay(); }
 }
 // tools/playtest.mjs: running it again while this page is open sends the new level here
 // (no new tab). The same file again is reloaded like R: the level starts over, keeping the replay.
@@ -8047,7 +7946,7 @@ function act(a) {
     case 'fwd1': G.paused = true; stepOnce(false); break;
     case 'back10': s.seek(s.frame - sec); hideOverlayIfRewound(); break;
     case 'fwd10': for (let i = 0; i < sec; i++) stepOnce(false); break;
-    case 'restart': if (G.pack?.single) reloadSingle(); else if (G.pack?.source) restartFromDisk(); else { s.seek(0); hideOverlay(); } break;
+    case 'restart': if (G.pack?.single) reloadSingle(); else { s.seek(0); hideOverlay(); } break;
     case 'save': saveReplay(); break;
     case 'load': $('#game-load-replay').click(); break;
     case 'help': $('#help').classList.toggle('hidden'); break;

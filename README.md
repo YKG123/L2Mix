@@ -50,25 +50,19 @@ Each pack gets its own tab next to **Base game**. The files don't carry a name, 
 after the zip or folder. ✎ renames it and × removes it. Packs are kept in the browser like the game
 files. Results are recorded per pack.
 
-**Read again from disk** (above the level list) re-reads the open pack from its folder or zip and
-says which levels changed. In Chrome and Edge a pack remembers where it came from, so this is one
-click (the browser may ask once per visit whether L2Mix may read that folder). Playing a level of such
-a pack reads it again too, and so does Restart (**R**): save in the editor, press R, and the level
-starts over in its new form with your replay. Other browsers can't read a file again by themselves:
-there, Read again from disk asks you to pick the pack's folder or zip once more. So do packs loaded
-before L2Mix remembered where they came from. **`L2Mix.html` opened from disk** can't remember a
-folder across reloads either (Chrome doesn't allow it for `file://` pages): it reads the pack by
-itself until you reload, then asks again. For pack work, use the website, or run
-`node tools/playtest.mjs` (no level file needed) and use `http://127.0.0.1:8642/`. Loading a folder or zip that's already a tab reads that
-tab again instead of adding another.
+To update a pack after changing it, load its folder or zip again: a pack with the same name as a tab
+goes into that tab (your results stay with it), and L2Mix says which levels changed.
 
 **Recheck replays…** plays replay files on the levels of the open tab as they are now, to check that
 a pack is still solvable after changes. Pick some `.l2rp` files or a folder of them (subfolders
 included). Each replay plays on the level with the number it was made on (its `LEVELnnn.DAT`), in a
-second copy of the game, so a level you left stays as it is. A pack that can be read from disk is read
-again first. The results come up in a list: how many lemmings each replay saved, plus a warning when a
-replay was made on a level with another name or on one the tab doesn't have. Click a row to watch that
-replay. Your results on the level list aren't changed.
+second copy of the game, so a level you left stays as it is. Each replay runs to the end of the level
+as the game decides it: everyone saved or gone, or the time up. A replay that stops halfway (its last
+click long before the end) still runs until the clock reaches zero, which can take a while: the bar
+shows the clock, and **Skip** moves on to the next replay. The results come up in a list: how many
+lemmings each replay saved (✓ all, yellow some, ✗ none), with a note when the time ran out or the
+replay was skipped, and a warning when a replay was made on a level with another name or on one the
+tab doesn't have. Click a row to watch that replay. Your results on the level list aren't changed.
 
 Replays work like NeoLemmix's: a replay plays on whatever level you load it on, and the matching
 is up to you, so a replay still works after someone fixes a different level of the pack (or this
@@ -82,7 +76,6 @@ replay names a different one.
 To try a level you're making (with a Lemmings 2 level editor, say), you don't need a pack:
 
 - **Open level file…** on the level list, or drop one `.DAT` file onto the level list or the game.
-- Load the folder you're working in as a pack (above), and use Read again from disk / R.
 - From the command line, or as an editor's "test" command:
   `node tools/playtest.mjs path/to/level.dat [--game path/to/Lemm2]`. It serves L2Mix on
   `http://127.0.0.1:8642/` and opens the level in your browser. Running it again while it's

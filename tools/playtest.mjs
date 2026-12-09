@@ -4,9 +4,7 @@
 //   node tools/playtest.mjs path/to/LEVEL.DAT [--game <Lemmings 2 folder>] [--port 8642] [--no-open]
 //   node tools/playtest.mjs [--game ...]       just L2Mix, on http://127.0.0.1:8642/
 //
-// (A page served from there remembers where level packs came from, so "Read again from disk"
-// works after a reload, which Chrome doesn't allow for L2Mix.html opened from disk. Keep to
-// the same port: the browser keeps the game files, packs and results per address.)
+// (Keep to the same port: the browser keeps the game files, packs and results per address.)
 // Serves L2Mix.html on http://127.0.0.1:<port>/ and opens it in the browser with
 // the level. The page reads the file from disk again on every Restart (R), so
 // save in the editor and press R to try the change. If a playtest server is

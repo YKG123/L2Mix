@@ -3,7 +3,7 @@
 // tribe order). A pack file carries no name, so it's named after its zip or
 // folder, and can be renamed.
 //   pack = { id, name, levels: { n: Uint8Array }, index: [{ n, name, style }],
-//            kind: 'zip' | 'dir', source?: where to read it again (see packsFrom) }
+//            kind: 'zip' | 'dir' }
 import { readZip } from './zip.js';
 import { decompress } from './gscm.js';
 import { parseLevel } from './level.js';
@@ -32,12 +32,10 @@ export async function makePack(files, name, opts = {}) {
 }
 
 // Packs from what the player picked or dropped: files and folders, any number.
-// files: [{ path (relative, '/'-separated), read: async () => Uint8Array,
-//           handle? (its FileSystemFileHandle), dir? (its folder's FileSystemDirectoryHandle) }]
+// files: [{ path (relative, '/'-separated), read: async () => Uint8Array }]
 // Every .zip is a pack, and so is every folder that holds LEVELnnn.DAT files
 // (so a folder full of packs gives one pack per subfolder or zip). Loose level
-// files picked together make one pack. A pack whose files can be read again
-// (Chrome, Edge: file system handles) gets a `source` for refresh().
+// files picked together make one pack.
 export async function packsFrom(files, inflateRaw) {
   const out = [], byDir = new Map();
   for (const f of files) {
@@ -46,7 +44,6 @@ export async function packsFrom(files, inflateRaw) {
       const p = await makePack(entries, packNameFrom(f.path), { empty: `No Lemmings 2 levels (LEVELnnn.DAT files) in ${f.path}.` }).catch(e => ({ error: e }));
       if (p.error) { out.push(p); continue; }
       p.kind = 'zip';
-      if (f.handle) p.source = { kind: 'zip', handle: f.handle };
       out.push(p);
     } else if (LEVEL_RE.test(f.path)) {
       const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
@@ -59,8 +56,6 @@ export async function packsFrom(files, inflateRaw) {
     const p = await makePack(list.map(f => ({ name: f.path, read: f.read })), name).catch(e => ({ error: e }));
     if (p.error) { out.push(p); continue; }
     p.kind = 'dir';
-    if (list.every(f => f.dir) && list.every(f => f.dir === list[0].dir)) p.source = { kind: 'dir', handle: list[0].dir };
-    else if (list.every(f => f.handle)) p.source = { kind: 'files', handles: list.map(f => f.handle) };
     out.push(p);
   }
   const ok = out.filter(p => !p.error);
@@ -68,22 +63,7 @@ export async function packsFrom(files, inflateRaw) {
   return ok;
 }
 
-// The level files of a pack's source, read again from disk: { n: Uint8Array }.
-export async function readSource(source, inflateRaw) {
-  const levels = {};
-  const take = async (name, read) => { const m = LEVEL_RE.exec(name); if (m) levels[+m[1]] = await read(); };
-  const bytesOf = async h => new Uint8Array(await (await h.getFile()).arrayBuffer());
-  if (source.kind === 'dir') {
-    for await (const h of source.handle.values()) if (h.kind === 'file') await take(h.name, () => bytesOf(h));
-  } else if (source.kind === 'zip') {
-    for (const e of await readZip(await bytesOf(source.handle), inflateRaw)) await take(e.name, e.read);
-  } else if (source.kind === 'files') {
-    for (const h of source.handles) await take(h.name, () => bytesOf(h));
-  }
-  return levels;
-}
-
-// Put freshly read levels into a pack (keeping its id, so results stay with it).
+// New levels for a pack that's loaded again (keeping its id, so results stay with it).
 // Returns the level numbers that changed, appeared or went away.
 export function replaceLevels(pack, levels) {
   const old = pack.levels, same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
